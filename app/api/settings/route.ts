@@ -1,0 +1,3 @@
+import {NextRequest,NextResponse} from 'next/server';import {getKeys,saveKeys,KEY_NAMES,requireAuth} from '@/lib/server';
+export async function GET(){try{await requireAuth();const k=await getKeys();return NextResponse.json({keys:Object.fromEntries(KEY_NAMES.map(n=>[n,!!k[n]]))});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}}
+export async function POST(req:NextRequest){try{await requireAuth();const body=await req.json();const clean:any={};for(const n of KEY_NAMES)if(typeof body[n]==='string'&&body[n].trim())clean[n]=body[n];await saveKeys(clean);return NextResponse.json({ok:true,saved:Object.keys(clean)});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}}

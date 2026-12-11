@@ -1,0 +1,2 @@
+import {NextResponse} from 'next/server';import {db,requireAuth} from '@/lib/server';
+export async function GET(){try{await requireAuth();const {error}=await db().from('app_secrets').select('name').limit(1);if(error)throw error;return NextResponse.json({ok:true,database:'connected',runtime:'server'});}catch(e){return NextResponse.json({ok:false,error:e instanceof Error?e.message:'Health check failed'},{status:400});}}
