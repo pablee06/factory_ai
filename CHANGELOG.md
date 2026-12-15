@@ -1,3 +1,10 @@
+# 1.1.7
+- AI Reel Studio mit kostenlosem lokalem Windows-Worker.
+- Automatischer Video-Download per yt-dlp (soweit verfügbar und zulässig).
+- Lokale Transkription mit faster-whisper, KI-Highlight-Auswahl über Gemini Free mit lokaler Ersatzlogik.
+- Automatische 9:16-MP4-Erstellung mit eingebrannten Untertiteln via FFmpeg.
+- Worker-Setup-Skript und Windows-Anleitung ergänzt.
+
 ## 1.1.4
 - Gemini-Anfragen werden bei temporären Überlastungs- und Serverfehlern automatisch bis zu dreimal versucht.
 - Verständlichere Fehlermeldung, wenn Gemini trotz Wiederholungen nicht erreichbar ist.

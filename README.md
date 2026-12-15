@@ -112,3 +112,10 @@ Supabase migration: run `supabase/schema.sql` once, or add the `agnes_video_id` 
 ```sql
 alter table public.productions add column if not exists agnes_video_id text;
 ```
+
+
+## Kostenloses AI Reel Studio (Version 1.1.7)
+
+Für automatischen Video-Download, lokale Transkription, KI-Highlight-Auswahl und MP4-Reels liegt der Ordner `reel-worker` im Projekt. Auf einem Windows-PC Python 3.11 installieren, `reel-worker/START-REEL-WORKER.bat` starten und das Fenster geöffnet lassen. Danach im Trend Radar bei einem YouTube-Trend „Video in Reels schneiden“ öffnen und „Verbindung prüfen“ anklicken. Details stehen in `reel-worker/README-WINDOWS.txt`.
+
+Die Videoverarbeitung läuft lokal und kostenlos mit yt-dlp, faster-whisper und FFmpeg. Die KI-Auswahl verwendet den hinterlegten Gemini-Key im kostenlosen Kontingent; wenn Gemini nicht erreichbar ist, wird eine lokale Ersatzlogik verwendet. Der PC muss während der Verarbeitung eingeschaltet bleiben. Downloads funktionieren nicht bei jedem YouTube-Video. Nur Inhalte bearbeiten, für die die nötigen Rechte vorliegen.
