@@ -16,26 +16,48 @@ export async function requireAuth(){if(!(await isAuthed()))throw new Error('Nich
 export async function gemini(prompt:string,keys:Partial<Record<KeyName,string>>){
   const key=keys.GEMINI_API_KEY;
   if(!key)throw new Error('Gemini API-Key fehlt. Bitte unter Einstellungen eintragen.');
-  // Gemini 3.5 Flash-Lite is called through the Interactions API.
-  const r=await fetch('https://generativelanguage.googleapis.com/v1/interactions',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','x-goog-api-key':key},
-    body:JSON.stringify({model:'models/gemini-3.5-flash-lite',input:prompt,store:false})
-  });
-  const j=await r.json();
-  if(!r.ok)throw new Error(j.error?.message||j.message||`Gemini-Anfrage fehlgeschlagen (HTTP ${r.status})`);
-  const output=(j.steps||[])
-    .filter((step:any)=>step.type==='model_output')
-    .flatMap((step:any)=>step.content||[])
-    .filter((part:any)=>part.type==='text'&&typeof part.text==='string')
-    .map((part:any)=>part.text).join('\n').trim();
-  if(!output)throw new Error('Gemini hat keinen Text zurückgegeben.');
-  const cleaned=output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
-  try{return JSON.parse(cleaned);}catch{
-    const start=cleaned.indexOf('{');
-    const end=cleaned.lastIndexOf('}');
-    if(start>=0&&end>start){try{return JSON.parse(cleaned.slice(start,end+1));}catch{}}
-    throw new Error('Gemini-Antwort war kein gültiges JSON: '+cleaned.slice(0,300));
+  const model='models/gemini-3.5-flash-lite';
+  const delays=[0,2000,5000];
+  let lastMessage='Unbekannter Gemini-Fehler';
+  for(let attempt=0;attempt<delays.length;attempt++){
+    if(delays[attempt]) await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
+    try{
+      const r=await fetch('https://generativelanguage.googleapis.com/v1/interactions',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-goog-api-key':key},
+        body:JSON.stringify({model,input:prompt,store:false}),
+        cache:'no-store',
+      });
+      const j=await r.json();
+      if(!r.ok){
+        lastMessage=j.error?.message||j.message||`Gemini-Anfrage fehlgeschlagen (HTTP ${r.status})`;
+        const temporary=r.status===429||r.status===500||r.status===502||r.status===503||r.status===504;
+        if(temporary&&attempt<delays.length-1) continue;
+        if(r.status===429||r.status===503||r.status===504){
+          throw new Error('Gemini ist aktuell überlastet. Die App hat automatisch mehrere Versuche unternommen. Bitte warte kurz und versuche es erneut. Google-Meldung: '+lastMessage);
+        }
+        throw new Error(lastMessage);
+      }
+      const output=(j.steps||[])
+        .filter((step:any)=>step.type==='model_output')
+        .flatMap((step:any)=>step.content||[])
+        .filter((part:any)=>part.type==='text'&&typeof part.text==='string')
+        .map((part:any)=>part.text).join('\n').trim();
+      if(!output)throw new Error('Gemini hat keinen Text zurückgegeben.');
+      const cleaned=output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+      try{return JSON.parse(cleaned);}catch{
+        const start=cleaned.indexOf('{');
+        const end=cleaned.lastIndexOf('}');
+        if(start>=0&&end>start){try{return JSON.parse(cleaned.slice(start,end+1));}catch{}}
+        throw new Error('Gemini-Antwort war kein gültiges JSON: '+cleaned.slice(0,300));
+      }
+    }catch(e){
+      if(e instanceof Error&&e.message.startsWith('Gemini ist aktuell überlastet')) throw e;
+      lastMessage=e instanceof Error?e.message:'Unbekannter Gemini-Fehler';
+      if(attempt===delays.length-1) throw new Error(lastMessage);
+    }
   }
+  throw new Error(lastMessage);
 }
+
 export function jsonError(e:unknown){return Response.json({error:e instanceof Error?e.message:'Unbekannter Fehler'},{status:400});}

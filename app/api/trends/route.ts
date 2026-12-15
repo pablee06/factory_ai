@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
         u.searchParams.set('maxResults', '20');
         u.searchParams.set('regionCode', 'DE');
         u.searchParams.set('relevanceLanguage', 'de');
+        u.searchParams.set('videoEmbeddable', 'true');
         u.searchParams.set('safeSearch', 'moderate');
         u.searchParams.set('q', q);
         u.searchParams.set('key', k.YOUTUBE_API_KEY);
@@ -53,12 +54,13 @@ export async function GET(req: NextRequest) {
         u.searchParams.set('q', q);
         u.searchParams.set('geo', 'DE');
         u.searchParams.set('data_type', 'RELATED_QUERIES');
+        u.searchParams.set('date', 'now 7-d');
         u.searchParams.set('api_key', k.SERPAPI_KEY);
         const r = await fetch(u, { cache: 'no-store' });
         const j = await r.json();
         if (!r.ok || j.error) throw new Error(j.error || 'SerpAPI-Fehler');
         for (const x of j.related_queries?.rising || []) {
-          if (x.query) results.push({ source: 'Google Trends', title: x.query, description: `Anstieg: ${x.value}`, channel: 'Rising search' });
+          if (x.query) results.push({ source: 'Google Trends', title: x.query, description: `Aktuelle verwandte Suchanfrage zu „${q}“. Anstieg: ${x.value}`, channel: 'Google Trends · letzte 7 Tage' });
         }
       } catch (e) {
         errors.push(`Google Trends: ${e instanceof Error ? e.message : 'Unbekannter Fehler'}`);
@@ -74,7 +76,7 @@ export async function GET(req: NextRequest) {
 
     // Remove duplicate titles while preserving provider relevance order.
     const unique = [...new Map(results.map(item => [item.title.trim().toLocaleLowerCase(), item])).values()];
-    return NextResponse.json({ query: q, results: unique, warnings: errors }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    return NextResponse.json({ query: q, generatedAt: new Date().toISOString(), results: unique, warnings: errors }, { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0', 'CDN-Cache-Control': 'no-store', 'Vercel-CDN-Cache-Control': 'no-store' } });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Fehler' }, { status: 400 });
   }

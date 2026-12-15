@@ -1,3 +1,10 @@
+## 1.1.4
+- Gemini-Anfragen werden bei temporären Überlastungs- und Serverfehlern automatisch bis zu dreimal versucht.
+- Verständlichere Fehlermeldung, wenn Gemini trotz Wiederholungen nicht erreichbar ist.
+- Trend-Suche sendet jede Suche mit einem Cache-Buster und zusätzlichen No-Cache-Headern.
+- Google-Trends-bezogene Suchanfragen werden auf die letzten sieben Tage begrenzt und klar dem eingegebenen Suchbegriff zugeordnet.
+- Suchergebnisse zeigen eine Bestätigung, für welchen Begriff sie neu geladen wurden.
+
 ## 1.1.3
 - Gemini auf `models/gemini-3.5-flash-lite` umgestellt.
 - Wechsel von `generateContent` auf die Gemini Interactions API (`/v1/interactions`).
