@@ -23,3 +23,16 @@
 - Deutschland und deutsche Relevanz als Suchregion/-sprache gesetzt.
 - Ergebnisse werden nicht serverseitig zwischengespeichert; Suchbegriff wird validiert und alte Treffer vor einer neuen Suche entfernt.
 - Anbieterfehler werden getrennt behandelt, damit ein ausgefallener Trend-Anbieter die Ergebnisse des anderen nicht verwirft.
+
+
+## 1.1.5
+- Trend-Suche verwendet jetzt die ausgewählte Nische zusammen mit dem optionalen Suchbegriff.
+- Leeres Suchfeld ist erlaubt; die Nische allein startet eine Suche.
+- Videolänge und Stil bleiben Einstellungen für die anschließende Reel-Idee und werden nicht fälschlich als Trend-Suchfilter behandelt.
+
+
+## 1.1.6
+- Add a browser-based video cutter to YouTube trend cards.
+- Users can select an authorized local video file and split it into 30, 45, or 60-second vertical 9:16 WebM clips.
+- Processing stays in the browser; clips can be downloaded individually.
+- YouTube API links are not downloaded automatically because the Data API does not provide video files.
