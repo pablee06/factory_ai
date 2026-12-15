@@ -13,5 +13,29 @@ export async function saveKeys(values:Partial<Record<KeyName,string>>){const row
 export async function isAuthed(){const token=cookies().get('atf_session')?.value;if(!token||!process.env.ADMIN_PASSWORD)return false;const expected=crypto.createHmac('sha256',process.env.ADMIN_PASSWORD).update('ai-trend-factory-session').digest('hex');return token.length===expected.length&&crypto.timingSafeEqual(Buffer.from(token),Buffer.from(expected));}
 export function sessionToken(){return crypto.createHmac('sha256',process.env.ADMIN_PASSWORD||'').update('ai-trend-factory-session').digest('hex');}
 export async function requireAuth(){if(!(await isAuthed()))throw new Error('Nicht angemeldet.');}
-export async function gemini(prompt:string,keys:Partial<Record<KeyName,string>>){const key=keys.GEMINI_API_KEY;if(!key)throw new Error('Gemini API-Key fehlt. Bitte unter Einstellungen eintragen.');const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature:0.8,responseMimeType:'application/json'}})});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Gemini-Anfrage fehlgeschlagen');const text=j.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||'').join('')||'';return JSON.parse(text.replace(/^```json\s*/,'').replace(/```$/,''));}
+export async function gemini(prompt:string,keys:Partial<Record<KeyName,string>>){
+  const key=keys.GEMINI_API_KEY;
+  if(!key)throw new Error('Gemini API-Key fehlt. Bitte unter Einstellungen eintragen.');
+  // Gemini 3.5 Flash-Lite is called through the Interactions API.
+  const r=await fetch('https://generativelanguage.googleapis.com/v1/interactions',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':key},
+    body:JSON.stringify({model:'models/gemini-3.5-flash-lite',input:prompt,store:false})
+  });
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.error?.message||j.message||`Gemini-Anfrage fehlgeschlagen (HTTP ${r.status})`);
+  const output=(j.steps||[])
+    .filter((step:any)=>step.type==='model_output')
+    .flatMap((step:any)=>step.content||[])
+    .filter((part:any)=>part.type==='text'&&typeof part.text==='string')
+    .map((part:any)=>part.text).join('\n').trim();
+  if(!output)throw new Error('Gemini hat keinen Text zurückgegeben.');
+  const cleaned=output.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
+  try{return JSON.parse(cleaned);}catch{
+    const start=cleaned.indexOf('{');
+    const end=cleaned.lastIndexOf('}');
+    if(start>=0&&end>start){try{return JSON.parse(cleaned.slice(start,end+1));}catch{}}
+    throw new Error('Gemini-Antwort war kein gültiges JSON: '+cleaned.slice(0,300));
+  }
+}
 export function jsonError(e:unknown){return Response.json({error:e instanceof Error?e.message:'Unbekannter Fehler'},{status:400});}
