@@ -1,5 +1,31 @@
-import {NextRequest,NextResponse} from 'next/server';import {db,getKeys,requireAuth} from '@/lib/server';
-export async function POST(_req:NextRequest,{params}:{params:{id:string}}){try{await requireAuth();const k=await getKeys();if(!k.REPLICATE_API_TOKEN||!k.REPLICATE_VIDEO_MODEL)throw new Error('Replicate Token und Video-Modell unter Einstellungen eintragen.');if(!k.SHOTSTACK_API_KEY)throw new Error('Shotstack API-Key fehlt. Er wird für das finale Video benötigt.');const {data:p,error}=await db().from('productions').select('*').eq('id',params.id).single();if(error||!p)throw new Error('Produktion nicht gefunden.');const scenes=p.script?.scenes||[];if(!scenes.length)throw new Error('Skript enthält keine Szenen.');
-if(!p.replicate_prediction_ids){const inputTemplate=k.REPLICATE_VIDEO_INPUT_JSON?JSON.parse(k.REPLICATE_VIDEO_INPUT_JSON):null;const started=await Promise.all(scenes.slice(0,12).map(async(scene:any)=>{const resolve=(value:any):any=>{if(value==='{{prompt}}')return String(scene.prompt||scene.visual||p.title);if(value==='{{duration}}')return 5;if(Array.isArray(value))return value.map(resolve);if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([key,val])=>[key,resolve(val)]));if(typeof value==='string')return value.replaceAll('{{prompt}}',String(scene.prompt||scene.visual||p.title)).replaceAll('{{duration}}','5');return value;};const input=inputTemplate?resolve(inputTemplate):{prompt:scene.prompt||scene.visual||p.title,duration:5,aspect_ratio:'9:16'};const r=await fetch(`https://api.replicate.com/v1/models/${k.REPLICATE_VIDEO_MODEL}/predictions`,{method:'POST',headers:{Authorization:`Bearer ${k.REPLICATE_API_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify({input})});const j=await r.json();if(!r.ok)throw new Error(j.detail||j.error||'Replicate-Fehler. Modell-Input prüfen.');return {id:j.id,scene:scene.onscreenText||scene.visual||'',duration:5};}));await db().from('productions').update({status:'video_generating',replicate_prediction_ids:started,render_data:{predictions:started}}).eq('id',params.id);return NextResponse.json({ok:true,phase:'generating',message:`${started.length} KI-Szenen wurden gestartet. Warte auf die Generierung und prüfe dann den Status.`});}
-return NextResponse.json({ok:true,phase:'generating',message:'KI-Szenen laufen. Nutze „Status prüfen“, um den Fortschritt abzurufen.'});
-}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}}
+import {NextResponse} from 'next/server';
+import {db,getKeys,requireAuth} from '@/lib/server';
+
+const API='https://apihub.agnes-ai.com';
+export async function POST(_req:Request,{params}:{params:{id:string}}){
+  try{
+    await requireAuth();
+    const k=await getKeys();
+    if(!k.AGNES_API_KEY) throw new Error('Agnes AI API-Key fehlt. Bitte unter API & Setup eintragen.');
+    const {data:p,error}=await db().from('productions').select('*').eq('id',params.id).single();
+    if(error||!p) throw new Error('Produktion nicht gefunden.');
+    if(p.agnes_video_id) return NextResponse.json({ok:true,phase:'generating',message:'Die kostenlose Video-KI arbeitet bereits. Bitte später den Status prüfen.'});
+    const scenes=Array.isArray(p.script?.scenes)?p.script.scenes:[];
+    if(!scenes.length) throw new Error('Skript enthält keine Szenen.');
+    const prompt=[
+      `Create a vertical 9:16 social video for: ${p.script?.title||p.title}.`,
+      `Overall concept: ${p.script?.hook||''}.`,
+      ...scenes.map((s:any,i:number)=>`Scene ${i+1}: ${s.visual||s.prompt||''}. Visual direction: ${s.prompt||''}.`),
+      'Fast-paced social-media editing, coherent visual style, no subtitles, no logos, no watermarks.'
+    ].join('\n');
+    // Agnes currently supports at most 441 frames (18.375 seconds at 24 fps).
+    const response=await fetch(`${API}/v1/videos`,{method:'POST',headers:{Authorization:`Bearer ${k.AGNES_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({model:'agnes-video-v2.0',prompt,width:768,height:1360,num_frames:433,frame_rate:24}),signal:AbortSignal.timeout(60000)});
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error?.message||result.message||`Agnes AI Fehler (${response.status})`);
+    const videoId=result.video_id||result.id;
+    if(!videoId) throw new Error('Agnes AI hat keine Video-ID zurückgegeben.');
+    const {error:updateError}=await db().from('productions').update({status:'video_generating',agnes_video_id:videoId,render_data:{provider:'Agnes AI',request:result}}).eq('id',params.id);
+    if(updateError) throw updateError;
+    return NextResponse.json({ok:true,phase:'generating',videoId,message:'Video-Generierung gestartet. Das kostenlose Modell erzeugt zunächst einen Clip von ungefähr 18 Sekunden.'});
+  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}
+}

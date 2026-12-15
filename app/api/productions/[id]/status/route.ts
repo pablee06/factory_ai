@@ -1,5 +1,33 @@
-import {NextResponse} from 'next/server';import {db,getKeys,requireAuth} from '@/lib/server';
-export async function GET(_r:Request,{params}:{params:{id:string}}){try{await requireAuth();const k=await getKeys();const {data:p,error}=await db().from('productions').select('*').eq('id',params.id).single();if(error||!p)throw new Error('Produktion nicht gefunden.');
-if(p.status==='rendering'&&p.shotstack_render_id&&k.SHOTSTACK_API_KEY){const r=await fetch(`https://api.shotstack.io/edit/${k.SHOTSTACK_ENV==='stage'?'stage':'v1'}/render/${p.shotstack_render_id}`,{headers:{'x-api-key':k.SHOTSTACK_API_KEY}});const j=await r.json();if(!r.ok)throw new Error(j.message||'Shotstack Statusfehler');if(j.response?.status==='done'){await db().from('productions').update({status:'ready_for_review',video_url:j.response.url,render_data:j}).eq('id',params.id);return NextResponse.json({status:'ready_for_review',videoUrl:j.response.url,message:'Video fertig. Prüfe es und gib es vor Instagram frei.'});}if(j.response?.status==='failed'){await db().from('productions').update({status:'failed',render_data:j}).eq('id',params.id);return NextResponse.json({status:'failed',error:j.response?.error});}return NextResponse.json({status:'rendering',detail:j.response?.status});}
-if(p.status==='video_generating'&&Array.isArray(p.replicate_prediction_ids)){const preds=await Promise.all(p.replicate_prediction_ids.map(async(x:any)=>{const r=await fetch(`https://api.replicate.com/v1/predictions/${x.id}`,{headers:{Authorization:`Bearer ${k.REPLICATE_API_TOKEN||''}`}});const j=await r.json();return {...x,status:j.status,output:Array.isArray(j.output)?j.output[0]:j.output,error:j.error};}));const failed=preds.find((x:any)=>x.status==='failed');if(failed){await db().from('productions').update({status:'failed',render_data:{predictions:preds}}).eq('id',params.id);return NextResponse.json({status:'failed',error:failed.error||'Eine KI-Szene ist fehlgeschlagen.'});}const ready=preds.filter((x:any)=>x.status==='succeeded'&&x.output);if(ready.length!==preds.length)return NextResponse.json({status:'video_generating',completed:ready.length,total:preds.length,message:`${ready.length} von ${preds.length} Szenen fertig.`});if(!k.SHOTSTACK_API_KEY)throw new Error('Shotstack API-Key fehlt.');const clips=ready.map((x:any,i:number)=>({asset:{type:'video',src:x.output},start:i*5,length:5,fit:'cover'}));const title=p.script?.title||p.title;const textClips=ready.map((x:any,i:number)=>({asset:{type:'title',text:x.scene||title,style:'minimal',size:'medium',color:'#ffffff',position:'bottom'},start:i*5,length:5}));const edit={timeline:{background:'#080b12',tracks:[{clips:textClips},{clips}]},output:{format:'mp4',resolution:'hd',aspectRatio:'9:16'}};const sr=await fetch(`https://api.shotstack.io/edit/${k.SHOTSTACK_ENV==='stage'?'stage':'v1'}/render`,{method:'POST',headers:{'x-api-key':k.SHOTSTACK_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(edit)});const sj=await sr.json();if(!sr.ok)throw new Error(sj.message||sj.error||'Shotstack Render fehlgeschlagen.');await db().from('productions').update({status:'rendering',shotstack_render_id:sj.response?.id,render_data:{predictions:preds,shotstack:sj}}).eq('id',params.id);return NextResponse.json({status:'rendering',message:'Alle Szenen fertig. Cloud-Rendering wurde gestartet.'});}
-return NextResponse.json({status:p.status,videoUrl:p.video_url});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}}
+import {NextResponse} from 'next/server';
+import {db,getKeys,requireAuth} from '@/lib/server';
+
+export async function GET(_r:Request,{params}:{params:{id:string}}){
+  try{
+    await requireAuth();
+    const k=await getKeys();
+    const {data:p,error}=await db().from('productions').select('*').eq('id',params.id).single();
+    if(error||!p) throw new Error('Produktion nicht gefunden.');
+    if(p.status==='video_generating'&&p.agnes_video_id){
+      if(!k.AGNES_API_KEY) throw new Error('Agnes AI API-Key fehlt.');
+      const u=new URL('https://apihub.agnes-ai.com/agnesapi');
+      u.searchParams.set('video_id',p.agnes_video_id);
+      u.searchParams.set('model_name','agnes-video-v2.0');
+      const r=await fetch(u,{headers:{Authorization:`Bearer ${k.AGNES_API_KEY}`},signal:AbortSignal.timeout(30000)});
+      const j=await r.json();
+      if(!r.ok) throw new Error(j.error?.message||j.message||`Agnes AI Statusfehler (${r.status})`);
+      const status=String(j.status||'').toLowerCase();
+      if(['completed','complete','succeeded','success','done'].includes(status)){
+        const videoUrl=j.url||j.remixed_from_video_id;
+        if(!videoUrl) throw new Error('Agnes meldet ein fertiges Video, liefert aber keine Video-URL.');
+        await db().from('productions').update({status:'ready_for_review',video_url:videoUrl,render_data:{provider:'Agnes AI',result:j}}).eq('id',params.id);
+        return NextResponse.json({status:'ready_for_review',videoUrl,message:'Video fertig. Hinweis: Der kostenlose Generierungsclip ist ungefähr 18 Sekunden lang.'});
+      }
+      if(['failed','error','cancelled'].includes(status)){
+        await db().from('productions').update({status:'failed',render_data:{provider:'Agnes AI',result:j}}).eq('id',params.id);
+        return NextResponse.json({status:'failed',error:j.error||'Agnes AI konnte das Video nicht erstellen.'});
+      }
+      return NextResponse.json({status:'video_generating',progress:j.progress??null,message:`Video wird generiert${j.progress!=null?` (${j.progress} %)`:'...'}`});
+    }
+    return NextResponse.json({status:p.status,videoUrl:p.video_url});
+  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Fehler'},{status:400});}
+}

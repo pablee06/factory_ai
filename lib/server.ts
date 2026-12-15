@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
 import { cookies } from 'next/headers';
 
-export const KEY_NAMES = ['GEMINI_API_KEY','YOUTUBE_API_KEY','SERPAPI_KEY','REPLICATE_API_TOKEN','REPLICATE_VIDEO_MODEL','REPLICATE_VIDEO_INPUT_JSON','SHOTSTACK_API_KEY','SHOTSTACK_ENV','META_ACCESS_TOKEN','META_IG_USER_ID','META_GRAPH_VERSION'] as const;
+export const KEY_NAMES = ['GEMINI_API_KEY','YOUTUBE_API_KEY','SERPAPI_KEY','AGNES_API_KEY','META_ACCESS_TOKEN','META_IG_USER_ID','META_GRAPH_VERSION'] as const;
 export type KeyName = typeof KEY_NAMES[number];
 export function db(){ const url=process.env.NEXT_PUBLIC_SUPABASE_URL; const key=process.env.SUPABASE_SERVICE_ROLE_KEY; if(!url||!key) throw new Error('Supabase ist noch nicht eingerichtet. NEXT_PUBLIC_SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY fehlen.'); return createClient(url,key,{auth:{persistSession:false}}); }
 function encryptionKey(){ const k=process.env.ENCRYPTION_KEY||''; if(!/^[a-f0-9]{64}$/i.test(k)) throw new Error('ENCRYPTION_KEY muss aus genau 64 Hex-Zeichen bestehen.'); return Buffer.from(k,'hex'); }

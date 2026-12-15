@@ -28,3 +28,6 @@ alter table public.productions add column if not exists replicate_prediction_ids
 create index if not exists productions_created_at_idx on public.productions(created_at desc);
 
 alter table public.productions add column if not exists instagram_container_id text;
+
+-- Free video provider (Agnes AI)
+alter table public.productions add column if not exists agnes_video_id text;
