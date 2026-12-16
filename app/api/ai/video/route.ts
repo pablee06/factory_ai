@@ -65,7 +65,7 @@ export async function POST(request: Request) {
     // The client maintains Gradio's session_hash and queue protocol itself.
     const token = process.env.HF_TOKEN?.trim();
     const clientStarted = Date.now();
-    const app = await Client.connect(SPACE_URL, token ? { token } : {});
+    const app = await Client.connect(SPACE_URL, token ? { hf_token: token } : {});
     const imageBlob = new Blob([imageBytes], { type: contentType });
     const imageFile = handle_file(imageBlob);
     console.info('[LTX_DIAGNOSTIC]', JSON.stringify({

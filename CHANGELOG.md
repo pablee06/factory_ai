@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.10
+- TypeScript-Buildfehler bei `Client.connect` behoben: Der Hugging-Face-Token wird passend zur installierten `@gradio/client`-Typdefinition über `hf_token` übergeben.
+- Sichtbare App-Version und `package.json` synchron auf 1.3.10 erhöht.
+
 ## 1.3.9
 - LTX 2.3 wird jetzt über den offiziellen `@gradio/client` angesprochen.
 - Bild-Upload, Queue-Session und Ergebnisabruf laufen in einem zusammenhängenden Backend-Aufruf statt über getrennte Vercel-Aufrufe.
