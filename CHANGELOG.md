@@ -1,3 +1,9 @@
+## 1.3.4
+- Moved Wan 2.2 image upload and job submission from the browser into authenticated Vercel API routes.
+- Added a server-side Gradio event-stream proxy; the browser now communicates only with the app's own API for both FLUX and Wan generation.
+- Added explicit upload, queue, event-stream and provider error messages; retained the existing five-attempt retry policy.
+- Synchronized the visible application version and package.json to 1.3.4.
+
 ## 1.3.3
 - Fixed FLUX image generation by moving the Hugging Face request to a server-side Vercel API route, avoiding browser CORS/network fetch failures.
 - The generated image is transferred from the Vercel route to the existing Wan 2.2 flow without requiring a user upload, Cloudflare Worker, or separate server.

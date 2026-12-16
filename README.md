@@ -158,13 +158,17 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Automatic image and video generation (Version 1.3.2)
+## Automatic image and video generation (Version 1.3.4)
 
-The Video Studio no longer asks the user to upload a start image. It uses two public Hugging Face Spaces directly from the browser:
+The Video Studio generates a portrait 9:16 start image with FLUX.1 Schnell and animates it with Wan 2.2. Both Hugging Face calls now run from authenticated Vercel API routes:
 
-1. `black-forest-labs/FLUX.1-schnell` creates a portrait 9:16 start image from the scene description. The Space exposes a Gradio API endpoint and runs on shared ZeroGPU.
-2. `cbensimon/wan2-2-fp8da-aoti-preview2` receives that generated image and creates a short animated clip.
+1. `/api/ai/image` calls the FLUX Space server-side and returns the generated image to the app.
+2. `/api/ai/video` uploads that image to the Wan Space and submits the `generate_video` job server-side.
+3. `/api/ai/video/[eventId]` proxies the Gradio event stream through Vercel until the video is ready.
+4. The app extracts the resulting video URL and saves it to the production record in Supabase.
 
-No Cloudflare Worker, self-hosted server, or HF token is required for these public Spaces. The existing Vercel application remains the app host and stores the resulting video URL in Supabase. Each model stage retries up to five times with increasing waits. There is no verified free fallback model, so after five failed attempts the app displays the last provider error.
+The browser no longer imports `@gradio/client` or connects directly to the Wan Space. No Cloudflare Worker, self-hosted server, user image upload, or Hugging Face token is required for the public Spaces. `@gradio/client` remains a server-side dependency for FLUX. Both stages retain up to five attempts with increasing waits.
 
-**Free-tier caveat:** Hugging Face documents daily ZeroGPU quotas for public Space calls (including a smaller unauthenticated allowance). The quota, queue time, availability, and continued free access can change. This is a best-effort free route, not unlimited or guaranteed free GPU capacity.
+The Wan event-stream route allows up to 300 seconds. On Vercel, this requires Fluid Compute to be enabled; Vercel currently documents a 300-second Hobby limit when Fluid Compute is active. Without it, the function may time out earlier. See [Vercel Function limits](https://vercel.com/docs/functions/limitations).
+
+**Free-tier caveat:** Hugging Face Spaces use shared GPU capacity. Queue times, daily quotas, availability and continued free access are not guaranteed. Vercel function limits also apply. This is a best-effort free setup, not unlimited GPU capacity.
