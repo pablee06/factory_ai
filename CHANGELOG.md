@@ -1,3 +1,9 @@
+# 1.2.1
+- Agnes AI: bis zu fünf Versuche mit gestaffelten Wartezeiten bei temporären API-Fehlern.
+- Nach fünf Fehlschlägen wird die Agnes-Modellliste geprüft und nur ein tatsächlich gelistetes alternatives Videomodell verwendet.
+- Statusabfrage verwendet das Modell, mit dem der Clip gestartet wurde.
+- Sichtbare App-Version und package.json synchron auf 1.2.1 erhöht.
+
 # 1.2.0
 
 - Optionales `YOUTUBE_COOKIES`-GitHub-Secret für YouTube-Downloads ergänzt.
