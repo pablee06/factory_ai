@@ -1,3 +1,10 @@
+# 1.2.0
+
+- Optionales `YOUTUBE_COOKIES`-GitHub-Secret für YouTube-Downloads ergänzt.
+- Cookie-Datei wird temporär mit eingeschränkten Dateirechten angelegt und nach dem Download gelöscht; Cookie-Inhalte werden nicht protokolliert oder als Artefakt gespeichert.
+- Verständlichere Fehlermeldung bei YouTube-Bot-Prüfungen; direkter öffentlicher HTTPS-MP4-Link bleibt als Alternative verfügbar.
+- Sichtbare App-Version und `package.json` synchron auf 1.2.0 erhöht.
+
 # 1.1.9
 - AI Reel Studio akzeptiert neben YouTube-Links auch direkte HTTPS-MP4-Downloadlinks.
 - Direkte MP4-Dateien werden in der GitHub-Cloud geladen, geprüft (MP4-Signatur, öffentliche HTTPS-Quelle, Weiterleitungen, Größenlimit) und mit derselben Whisper-/Gemini-/FFmpeg-Pipeline verarbeitet.

@@ -115,7 +115,7 @@ alter table public.productions add column if not exists agnes_video_id text;
 ```
 
 
-## AI Reel Studio Cloud (Version 1.1.9)
+## AI Reel Studio Cloud (Version 1.2.0)
 
 Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlinks über GitHub Actions. Es ist **kein lokaler Worker**, kein Python auf deinem PC und kein dauerhaft geöffneter Rechner erforderlich. GitHub startet für jeden Auftrag einen temporären Cloud-Rechner. Dieser lädt das Video herunter, erstellt mit Whisper ein Transkript, wählt passende Stellen mit Gemini (wenn `GEMINI_API_KEY` als GitHub Actions Secret gesetzt ist; andernfalls greift eine kostenlose Ersatzlogik), rendert MP4-Clips im Hochformat und brennt Untertitel ein.
 
@@ -155,3 +155,8 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 - Maximal zwei Stunden Videolänge und 2 GB Quelldatei; maximal acht Reels pro Auftrag.
 - Der Download kann von YouTube blockiert werden. Als Alternative kann ein direkter HTTPS-MP4-Downloadlink eines Video-Hosts verwendet werden. Die Adresse muss öffentlich erreichbar sein und eine echte MP4-Datei liefern. Nur Videos verarbeiten, für die du die erforderlichen Nutzungsrechte besitzt.
 - Die Cloud-Verarbeitung wurde als Code integriert, aber ein echter GitHub-Workflow-Lauf benötigt deine GitHub-/Vercel-Zugangsdaten und muss nach dem Einrichten getestet werden.
+
+
+### YouTube-Download in GitHub Actions
+
+YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.

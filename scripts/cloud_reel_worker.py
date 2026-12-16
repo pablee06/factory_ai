@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """GitHub Actions worker for AI Trend Factory. Processes videos the user is authorized to edit."""
-import ipaddress, json, os, re, shutil, socket, subprocess, sys, zipfile
+import ipaddress, json, os, re, shutil, socket, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 import requests
@@ -188,6 +188,17 @@ def main():
     print('Lade die Videoquelle in der GitHub-Cloud herunter …')
     if is_youtube_url(url):
         validate_public_https_url(url)
+        cookie_text = os.environ.get('YOUTUBE_COOKIES', '').strip()
+        cookie_path = None
+        if cookie_text:
+            # Session cookies are read only from the Actions secret and never printed or uploaded.
+            handle = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='\n', prefix='yt-cookies-', suffix='.txt', delete=False)
+            cookie_path = Path(handle.name)
+            try:
+                os.chmod(cookie_path, 0o600)
+                handle.write(cookie_text + '\n')
+            finally:
+                handle.close()
         opts = {
             'outtmpl': str(source_dir / 'source.%(ext)s'),
             'format': 'bv*[height<=1080]+ba/b[height<=1080]',
@@ -196,8 +207,21 @@ def main():
             'max_filesize': 2 * 1024 * 1024 * 1024, 'socket_timeout': 30,
             'retries': 2, 'fragment_retries': 2,
         }
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+        if cookie_path:
+            opts['cookiefile'] = str(cookie_path)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=True)
+        except yt_dlp.utils.DownloadError as exc:
+            message = str(exc)
+            if 'Sign in to confirm you\'re not a bot' in message or 'confirm you are not a bot' in message.lower():
+                if cookie_path:
+                    raise RuntimeError('YouTube blockiert auch mit den hinterlegten Cookies den GitHub-Cloud-Download. Die Sitzung kann abgelaufen sein oder YouTube blockiert die Cloud-IP weiterhin. Verwende einen direkten öffentlichen MP4-Downloadlink oder erneuere das YOUTUBE_COOKIES-GitHub-Secret.') from exc
+                raise RuntimeError('YouTube blockiert den Download aus der GitHub-Cloud (Bot-Prüfung). Optional kannst du ein YOUTUBE_COOKIES-Secret in GitHub Actions hinterlegen. Zuverlässiger und ohne Anmeldung: einen direkten öffentlichen HTTPS-MP4-Downloadlink verwenden.') from exc
+            raise
+        finally:
+            if cookie_path and cookie_path.exists():
+                cookie_path.unlink()
         videos = [p for p in source_dir.iterdir() if p.is_file() and p.name.startswith('source.') and p.suffix.lower() not in ('.json', '.part', '.download')]
         if not videos:
             raise RuntimeError('Download abgeschlossen, aber keine Videodatei gefunden.')
