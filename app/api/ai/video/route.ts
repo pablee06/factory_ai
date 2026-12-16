@@ -64,8 +64,16 @@ export async function POST(request: Request) {
     // submission and event-stream polling across separate Vercel requests.
     // The client maintains Gradio's session_hash and queue protocol itself.
     const token = process.env.HF_TOKEN?.trim();
+    if (token && !token.startsWith('hf_')) {
+      throw new Error('HF_TOKEN hat ein ungültiges Format. Hugging-Face-Tokens müssen mit "hf_" beginnen.');
+    }
     const clientStarted = Date.now();
-    const app = await Client.connect(SPACE_URL, token ? { hf_token: token } : {});
+    // @gradio/client 1.16.0 types hf_token as the template literal `hf_${string}`.
+    // Validate the runtime value above before narrowing it for TypeScript.
+    const app = await Client.connect(
+      SPACE_URL,
+      token ? { hf_token: token as `hf_${string}` } : {},
+    );
     const imageBlob = new Blob([imageBytes], { type: contentType });
     const imageFile = handle_file(imageBlob);
     console.info('[LTX_DIAGNOSTIC]', JSON.stringify({

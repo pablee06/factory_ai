@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.11
+- Hugging-Face-Token wird vor dem Type-Cast auf das erforderliche `hf_`-Präfix geprüft; der TypeScript-Buildfehler in `Client.connect` ist behoben.
+- Veralteter, sitzungsgetrennter LTX-SSE-Abruf deaktiviert, der wiederholt `404: Not Found` zurückgab.
+- LTX-Generierung läuft über eine zusammenhängende `@gradio/client`-Sitzung; der signierte MP4-Proxy bleibt erhalten.
+- Sichtbare App-Version und `package.json` synchron auf 1.3.11 erhöht.
+
 ## 1.3.10
 - TypeScript-Buildfehler bei `Client.connect` behoben: Der Hugging-Face-Token wird passend zur installierten `@gradio/client`-Typdefinition über `hf_token` übergeben.
 - Sichtbare App-Version und `package.json` synchron auf 1.3.10 erhöht.
