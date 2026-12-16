@@ -1,5 +1,5 @@
 'use client';import{useEffect,useRef,useState}from'react';import{Client,handle_file}from'@gradio/client';import{Activity,ArrowUpRight,Check,CheckCircle2,ChevronRight,Clapperboard,Clock3,Compass,ExternalLink,Factory,Film,Flame,Instagram,KeyRound,LayoutDashboard,LogOut,Play,RefreshCw,Search,Settings,ShieldCheck,Sparkles,TrendingUp,Video,WandSparkles,X,Scissors,Download}from'lucide-react';
-const APP_VERSION='1.3.2';
+const APP_VERSION='1.3.3';
 type Trend={source:string,title:string,description?:string,channel?:string,url?:string,thumbnail?:string};type Production={id:string,title:string,status:string,script:any,video_url?:string,created_at:string};
 const fields=[['GEMINI_API_KEY','Gemini API Key','Skripte und Storyboards'],['YOUTUBE_API_KEY','YouTube Data API Key','Aktuelle Videos und Themen'],['SERPAPI_KEY','SerpAPI Key','Google Trends'],['META_ACCESS_TOKEN','Meta Access Token','Instagram Publishing'],['META_IG_USER_ID','Instagram User ID','Professional-Konto-ID'],['META_GRAPH_VERSION','Meta Graph API Version','z. B. v22.0']];
 export default function Home(){const[tab,setTab]=useState('overview'),[cutterTrend,setCutterTrend]=useState<Trend|null>(null),[trends,setTrends]=useState<Trend[]>([]),[items,setItems]=useState<Production[]>([]),[loading,setLoading]=useState(false),[query,setQuery]=useState(''),[niche,setNiche]=useState('Technologie & KI'),[duration,setDuration]=useState('45'),[style,setStyle]=useState('Dynamisch, schnelle Schnitte'),[keys,setKeys]=useState<Record<string,boolean>>({}),[values,setValues]=useState<Record<string,string>>({}),[show,setShow]=useState<Record<string,boolean>>({}),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -9,7 +9,7 @@ async function idea(t:Trend){setLoading(true);try{const r=await fetch('/api/idea
 async function act(id:string,kind:string){setLoading(true);try{let r,j:any;if(kind==='status')r=await fetch(`/api/productions/${id}/status`);else if(kind==='publish'){const p=items.find(x=>x.id===id);r=await fetch('/api/instagram/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,videoUrl:p?.video_url,caption:p?.script?.caption+'\n'+(p?.script?.hashtags||[]).join(' ')})})}else r=await fetch(`/api/productions/${id}/${kind}`,{method:'POST'});j=await r.json();if(!r.ok)throw Error(j.error);setNotice(j.message||`Status: ${j.status||kind}`);await load()}catch(e:any){setError(e.message)}finally{setLoading(false)}}
 async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
  setLoading(true);setError('');setNotice('');
- const imageSpace='black-forest-labs/FLUX.1-schnell';
+
  const videoSpace='cbensimon/wan2-2-fp8da-aoti-preview2';
  const delays=[0,15000,30000,60000,90000];
  async function retry<T>(label:string,task:()=>Promise<T>):Promise<T>{
@@ -24,18 +24,20 @@ async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
  try{
   const cleanImagePrompt=`${imagePrompt}. Vertical 9:16 cinematic composition for a social media video, professional photography, detailed subject, coherent scene, realistic lighting, no text, no subtitles, no watermark.`;
   setNotice('Schritt 1/2: FLUX erstellt automatisch das Startbild aus deiner Szenenbeschreibung …');
-  const imageUrl=await retry('KI-Bildgenerierung',async()=>{
-   const imageClient=await Client.connect(imageSpace);
-   const generated:any=await imageClient.predict('/infer',[cleanImagePrompt,0,true,576,1024,4]);
-   const first=generated?.data?.[0];
-   const raw=typeof first==='string'?first:(first?.url||first?.path||'');
-   if(!raw)throw Error('FLUX hat kein Bild zurückgegeben.');
-   return /^https?:\/\//i.test(raw)?raw:`https://black-forest-labs-flux-1-schnell.hf.space/gradio_api/file=${String(raw).replace(/^\/+/, '')}`;
+  const imageFile=await retry('KI-Bildgenerierung',async()=>{
+   const response=await fetch('/api/ai/image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:cleanImagePrompt}),cache:'no-store'});
+   const result=await response.json();
+   if(!response.ok)throw Error(result.error||`Bildgenerierung fehlgeschlagen (HTTP ${response.status}).`);
+   if(!result.imageBase64)throw Error('Der Bildgenerator hat keine Bilddaten zurückgegeben.');
+   const binary=atob(result.imageBase64);
+   const bytes=new Uint8Array(binary.length);
+   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+   return new File([bytes], 'nyxo-generated-image.png', {type:result.contentType||'image/png'});
   });
   setNotice('Schritt 2/2: Das KI-Bild ist fertig. Wan 2.2 animiert es jetzt …');
   const videoUrl=await retry('Wan-2.2-Videogenerierung',async()=>{
    const videoClient=await Client.connect(videoSpace);
-   const uploaded=await handle_file(imageUrl);
+   const uploaded=await handle_file(imageFile);
    const generated:any=await videoClient.predict('/generate_video',[
     uploaded,null,motionPrompt,6,
     '色调艳丽, 过曝, 静态, 细节模糊不清, 字幕, 风格, 作品, 画作, 画面, 静止, 整体发灰, 最差质量, 低质量, JPEG压缩残留, 丑陋的, 残缺的, 多余的手指, 画得不好的手部, 画得不好的脸部, 畸形的, 毁容的, 形态畸形的肢体, 手指融合, 静止不动的画面, 杂乱的背景, 三条腿, 背景人很多, 倒着走',

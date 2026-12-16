@@ -1,3 +1,7 @@
+## 1.3.3
+- Fixed FLUX image generation by moving the Hugging Face request to a server-side Vercel API route, avoiding browser CORS/network fetch failures.
+- The generated image is transferred from the Vercel route to the existing Wan 2.2 flow without requiring a user upload, Cloudflare Worker, or separate server.
+
 # 1.3.2
 - Video Studio now generates its own 9:16 start image with the public FLUX.1 Schnell Space; no user image upload is required.
 - The generated image is passed automatically to the public Wan 2.2 Space for animation.

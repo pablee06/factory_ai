@@ -9,7 +9,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
 - Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- FLUX.1 Schnell generates a vertical start image from the scene prompt; Wan 2.2 animates it into a short MP4 clip. Both use public Hugging Face Spaces, so no image upload or Cloudflare Worker is required.
+- FLUX.1 Schnell generates a vertical start image from the scene prompt through a server-side Vercel API route; the image is then passed to Wan 2.2 to create a short MP4 clip. No user image upload, Cloudflare Worker, or separate server is required.
 - AI Reel Studio Cloud downloads authorized YouTube videos or direct public HTTPS MP4 links, transcribes them with faster-whisper, selects highlights with Gemini (or a local fallback), and renders up to eight vertical MP4 Reels with burned-in subtitles through FFmpeg.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
@@ -77,7 +77,7 @@ Gemini is required for script and scene-prompt generation. FLUX.1 Schnell create
 
 1. Open **Trend Radar**, search a niche or topic.
 2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
-3. In **Video Studio**, click **KI-Bild erstellen & animieren**. FLUX creates the start image from the first Gemini-generated scene prompt; you can edit the image and motion prompts.
+3. In **Video Studio**, click **KI-Bild erstellen & animieren**. FLUX creates the start image through the Vercel backend from the scene prompt; you can edit the image and motion prompts.
 4. The generated image is passed directly to Wan 2.2. Both public Spaces use shared GPU capacity, so queues and daily limits apply.
 5. When a usable video URL is returned, review the result.
 6. Instagram publishing is only available when the production has a publicly reachable video URL and the Meta connection is configured.
