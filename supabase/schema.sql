@@ -29,5 +29,5 @@ create index if not exists productions_created_at_idx on public.productions(crea
 
 alter table public.productions add column if not exists instagram_container_id text;
 
--- Free video provider (Agnes AI)
+-- Legacy Agnes column retained for backward compatibility; Wan 2.2 uses video_url and render_data.
 alter table public.productions add column if not exists agnes_video_id text;

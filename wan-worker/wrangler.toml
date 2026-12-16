@@ -1,0 +1,9 @@
+name = "ai-trend-factory-wan"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+
+[vars]
+# Replace with the exact origin of your deployed Next.js app.
+ALLOWED_ORIGINS = "https://DEINE-VERCEL-DOMAIN.vercel.app"
+HF_SPACE_BASE = "https://cbensimon-wan2-2-fp8da-aoti-preview2.hf.space"
+HF_FN_NAME = "generate_video"

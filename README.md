@@ -9,17 +9,17 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
 - Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- Agnes AI starts an asynchronous video generation job. The current implementation creates one clip.
+- Wan 2.2 animates a user-provided still image into a short MP4 clip through a public Hugging Face Space.
 - AI Reel Studio Cloud downloads authorized YouTube videos or direct public HTTPS MP4 links, transcribes them with faster-whisper, selects highlights with Gemini (or a local fallback), and renders up to eight vertical MP4 Reels with burned-in subtitles through FFmpeg.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
 
 ## Important limitations (read before deploying)
 
-- Agnes AI video generation is subject to the provider's current quotas and pricing. This is not a guaranteed free or unlimited video generator.
-- The current Agnes AI integration submits one video-generation request and checks its status asynchronously. It does not yet provide a complete multi-scene editing pipeline.
+- Wan 2.2 uses a shared public GPU Space. Availability, queue times and free access are not guaranteed.
+- Wan 2.2 currently provides image-to-video only, with a clip duration capped at about 4.5 seconds.
 - Gemini writes voiceover text, but automatic voice synthesis is not connected in this release. The generated clip sequence and on-screen scene text are rendered; add a TTS provider in a later release for narrated audio.
-- The Agnes AI storyboard/video-generation path is separate from AI Reel Studio Cloud: it does not yet provide a complete multi-scene FFmpeg assembly or automatic voice synthesis. AI Reel Studio Cloud does provide FFmpeg-based Reel rendering, but its output is delivered as a temporary GitHub artifact rather than permanent video hosting. Instagram publishing still requires a publicly reachable HTTPS video URL.
+- The Wan 2.2 storyboard/video-generation path is separate from AI Reel Studio Cloud: it does not provide complete multi-scene FFmpeg assembly or automatic voice synthesis. AI Reel Studio Cloud does provide FFmpeg-based Reel rendering, but its output is delivered as a temporary GitHub artifact rather than permanent video hosting. Instagram publishing still requires a publicly reachable HTTPS video URL.
 - Instagram publishing requires a Professional account, Meta app setup, the correct publishing permissions, a valid access token and a reachable public HTTPS video URL. Meta may require app review for public use.
 - YouTube/Google Trends results depend on the provider API's coverage and quotas. No trend score is fabricated when the provider does not supply one.
 - The app is designed as a single-admin private workspace, not a multi-user SaaS product.
@@ -58,10 +58,10 @@ Generate the encryption key with `openssl rand -hex 32` on any trusted terminal,
 | Google Gemini | Script and storyboard | https://aistudio.google.com/app/apikey |
 | YouTube Data API v3 | YouTube trend discovery | https://console.cloud.google.com/apis/credentials |
 | SerpAPI | Google Trends related queries | https://serpapi.com/manage-api-key |
-| Agnes AI | AI video generation | Create an API key in your Agnes AI account |
+| Hugging Face Space | Wan 2.2 image-to-video | Public shared GPU; no token required for this Space |
 | Meta | Instagram Reels publishing | https://developers.facebook.com/ |
 
-Gemini is required for script generation. Agnes AI is required for the separate AI-generated video-clip workflow. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
+Gemini is required for script generation. Wan 2.2 is used for the separate image-to-video workflow. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
 
 ### 4. Instagram setup
 
@@ -77,7 +77,7 @@ Gemini is required for script generation. Agnes AI is required for the separate 
 
 1. Open **Trend Radar**, search a niche or topic.
 2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
-3. In **Video Studio**, click **KI-Clip starten**. Agnes AI starts a video-generation job.
+3. In **Video Studio**, click **Bild wählen & animieren**, select a still image and start Wan 2.2.
 4. Click **Status prüfen** until the provider returns a result.
 5. If a usable public video URL is returned, review the result.
 6. Instagram publishing is only available when the production has a publicly reachable video URL and the Meta connection is configured.
@@ -104,18 +104,14 @@ This app is deployed as a Node.js Next.js app on Vercel. Do not deploy the `app`
 
 ## Video generation status
 
-The Agnes AI generation path currently creates one asynchronous video-generation job and does not include a BigModel fallback or automatic voice synthesis. Separately, AI Reel Studio Cloud includes an FFmpeg assembly pipeline and automatic subtitles for authorized YouTube downloads and direct public HTTPS MP4 links. A complete end-to-end publishing pipeline still requires provider availability, configuration and a successful live workflow test.
+The Wan 2.2 path creates one short image-to-video clip and does not include automatic voice synthesis. Separately, AI Reel Studio Cloud includes an FFmpeg assembly pipeline and automatic subtitles for authorized YouTube downloads and direct public HTTPS MP4 links. A complete end-to-end publishing pipeline still requires provider availability, configuration and a successful live workflow test.
 
-The Agnes AI quota and pricing can change. Check the provider's current terms before starting generation jobs.
+The public Hugging Face Space can be rate-limited, queued, sleeping or discontinued. This is an experimental free route, not a production SLA.
 
-Supabase migration: run `supabase/schema.sql` once, or add the `agnes_video_id` column if the existing database was created from an older schema:
-
-```sql
-alter table public.productions add column if not exists agnes_video_id text;
-```
+Supabase migration: run `supabase/schema.sql` once. Existing databases do not need a new migration for the Wan 2.2 integration; the existing `video_url` and `render_data` columns are reused. The legacy `agnes_video_id` column is left untouched for compatibility but is no longer used.
 
 
-## AI Reel Studio Cloud (Version 1.2.0)
+## AI Reel Studio Cloud (Version 1.3.0)
 
 Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlinks über GitHub Actions. Es ist **kein lokaler Worker**, kein Python auf deinem PC und kein dauerhaft geöffneter Rechner erforderlich. GitHub startet für jeden Auftrag einen temporären Cloud-Rechner. Dieser lädt das Video herunter, erstellt mit Whisper ein Transkript, wählt passende Stellen mit Gemini (wenn `GEMINI_API_KEY` als GitHub Actions Secret gesetzt ist; andernfalls greift eine kostenlose Ersatzlogik), rendert MP4-Clips im Hochformat und brennt Untertitel ein.
 
@@ -160,3 +156,17 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 ### YouTube-Download in GitHub Actions
 
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
+
+
+## Wan 2.2 setup (version 1.3.0)
+
+The Video Studio uses a Cloudflare Worker as a streaming proxy to the public Hugging Face Space. The browser uploads a still image (PNG/JPG/WEBP, max. 8 MB), and Wan 2.2 returns a short clip (max. about 4.5 seconds). The public Space used here does not require `HF_TOKEN`; the token can remain in Vercel but is not used by this integration.
+
+1. Create a free Cloudflare account and open **Workers & Pages**.
+2. Install Node.js, then in the `wan-worker` folder run `npm install` and `npx wrangler login`.
+3. In `wan-worker/wrangler.toml`, replace the allowed origin with your exact Vercel app URL (for example `https://your-project.vercel.app`).
+4. Run `npx wrangler deploy`. Copy the deployed `workers.dev` URL.
+5. In Vercel → Project → Settings → Environment Variables, add `NEXT_PUBLIC_WAN_WORKER_URL` with that Worker URL (no trailing slash).
+6. Redeploy the Next.js app. Open a production, choose **Bild wählen & animieren**, upload a still image and submit a motion prompt.
+
+The Worker forwards the public Space's Gradio SSE stream instead of waiting for generation inside a Vercel Function. This avoids using Vercel as a long-running video worker. The public Space may still be slow or unavailable.

@@ -1,9 +1,3 @@
-# 1.2.1
-- Agnes AI: bis zu fünf Versuche mit gestaffelten Wartezeiten bei temporären API-Fehlern.
-- Nach fünf Fehlschlägen wird die Agnes-Modellliste geprüft und nur ein tatsächlich gelistetes alternatives Videomodell verwendet.
-- Statusabfrage verwendet das Modell, mit dem der Clip gestartet wurde.
-- Sichtbare App-Version und package.json synchron auf 1.2.1 erhöht.
-
 # 1.2.0
 
 - Optionales `YOUTUBE_COOKIES`-GitHub-Secret für YouTube-Downloads ergänzt.
@@ -74,3 +68,12 @@
 - Reels are delivered as an MP4 ZIP artifact with subtitles and a JSON manifest; GitHub artifact retention is one day.
 - Updated the visible application version and package.json to 1.1.8.
 - Local Windows worker is no longer required for the Reel Studio.
+
+
+## 1.3.0
+- Replace the deprecated Agnes AI clip workflow with Wan 2.2 image-to-video via a public Hugging Face Space.
+- Add image upload and editable motion prompt to production cards.
+- Add a Cloudflare Worker streaming proxy so video generation does not occupy a Vercel Function for the full inference time.
+- Save completed Wan video URLs to the production record for review and approval.
+- Keep the existing AI Reel Studio Cloud workflow unchanged.
+- Note: Wan 2.2 currently produces short image animations (up to about 4.5 seconds), not full 30–60 second text-to-video Reels.
