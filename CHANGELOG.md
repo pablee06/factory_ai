@@ -1,5 +1,15 @@
-## 1.3.6
-- Added a live Hugging Face Space `/config` schema check before Wan submission; records the detected API name and input count in Vercel logs.
+# Changelog
+
+## 1.3.7
+- Wan 2.2 wurde als Videogenerator durch den offiziellen Lightricks LTX-2.3-Distilled-Hugging-Face-Space ersetzt.
+- Die bestehende FLUX-Bildgenerierung bleibt erhalten und übergibt das Startbild automatisch an LTX.
+- LTX-Aufruf nutzt den verifizierten Gradio-Endpunkt `generate_video` mit acht Eingaben.
+- Kurzer vertikaler 9:16-Clip mit niedrigerer Auflösung als ZeroGPU-freundlicher Standard.
+- HF_TOKEN wird serverseitig für Konfiguration, Upload, Queue und Ergebnisstream verwendet, sofern gesetzt.
+- Diagnoseprotokolle auf `[LTX_DIAGNOSTIC]` umgestellt.
+- Versionsnummer in Oberfläche und package.json auf 1.3.7 synchronisiert.
+
+- Added a live Hugging Face Space `/config` schema check before LTX submission; records the detected API name and input count in Vercel logs.
 - Added a per-request diagnostic ID and structured Vercel logs for image upload, parameter summary, queue response, SSE event names/payloads, upstream HTTP status and stream timing.
 - Added upstream response-body details to non-2xx errors and included the diagnostic ID in UI errors so a failed run can be traced in Vercel logs.
 - Kept the verified Wan parameter order and values, including `frame_multiplier: 16`; no speculative model-parameter changes.
@@ -7,7 +17,7 @@
 
 ## 1.3.5
 - Confirmed and retained the Wan Space default frame multiplier of 16; the live Space source defines the allowed choices as 16, 32, 64 and 128.
-- Improved handling of Gradio SSE error events that contain `data: null`, so the UI shows a useful diagnostic instead of `Wan-Fehler: null`.
+- Improved handling of Gradio SSE error events that contain `data: null`, so the UI shows a useful diagnostic instead of `LTX-Fehler: null`.
 - Synchronized the visible application version and package.json to 1.3.5.
 
 ## 1.3.4

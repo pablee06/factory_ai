@@ -9,17 +9,17 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
 - Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- FLUX.1 Schnell generates a vertical start image from the scene prompt through a server-side Vercel API route; the image is then passed to Wan 2.2 to create a short MP4 clip. No user image upload, Cloudflare Worker, or separate server is required.
+- FLUX.1 Schnell generates a vertical start image from the scene prompt through a server-side Vercel API route; the image is then passed to LTX 2.3 to create a short MP4 clip. No user image upload, Cloudflare Worker, or separate server is required.
 - AI Reel Studio Cloud downloads authorized YouTube videos or direct public HTTPS MP4 links, transcribes them with faster-whisper, selects highlights with Gemini (or a local fallback), and renders up to eight vertical MP4 Reels with burned-in subtitles through FFmpeg.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
 
 ## Important limitations (read before deploying)
 
-- Wan 2.2 uses a shared public GPU Space. Availability, queue times and free access are not guaranteed.
-- Wan 2.2 currently provides image-to-video only, with a clip duration capped at about 4.5 seconds.
+- LTX 2.3 uses a shared public GPU Space. Availability, queue times and free access are not guaranteed.
+- LTX 2.3 is configured for a short 2-second portrait clip at 512 × 768 as a conservative ZeroGPU default.
 - Gemini writes voiceover text, but automatic voice synthesis is not connected in this release. The generated clip sequence and on-screen scene text are rendered; add a TTS provider in a later release for narrated audio.
-- The Wan 2.2 storyboard/video-generation path is separate from AI Reel Studio Cloud: it does not provide complete multi-scene FFmpeg assembly or automatic voice synthesis. AI Reel Studio Cloud does provide FFmpeg-based Reel rendering, but its output is delivered as a temporary GitHub artifact rather than permanent video hosting. Instagram publishing still requires a publicly reachable HTTPS video URL.
+- The LTX 2.3 storyboard/video-generation path is separate from AI Reel Studio Cloud: it does not provide complete multi-scene FFmpeg assembly or automatic voice synthesis. AI Reel Studio Cloud does provide FFmpeg-based Reel rendering, but its output is delivered as a temporary GitHub artifact rather than permanent video hosting. Instagram publishing still requires a publicly reachable HTTPS video URL.
 - Instagram publishing requires a Professional account, Meta app setup, the correct publishing permissions, a valid access token and a reachable public HTTPS video URL. Meta may require app review for public use.
 - YouTube/Google Trends results depend on the provider API's coverage and quotas. No trend score is fabricated when the provider does not supply one.
 - The app is designed as a single-admin private workspace, not a multi-user SaaS product.
@@ -43,6 +43,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key |
+| `HF_TOKEN` (optional) | Hugging Face read token; used server-side for the LTX Space when present |
 | `ADMIN_PASSWORD` | A strong, unique admin password |
 | `ENCRYPTION_KEY` | 64 hexadecimal characters (32 random bytes) |
 
@@ -58,10 +59,10 @@ Generate the encryption key with `openssl rand -hex 32` on any trusted terminal,
 | Google Gemini | Script and storyboard | https://aistudio.google.com/app/apikey |
 | YouTube Data API v3 | YouTube trend discovery | https://console.cloud.google.com/apis/credentials |
 | SerpAPI | Google Trends related queries | https://serpapi.com/manage-api-key |
-| Hugging Face Spaces | FLUX image generation + Wan 2.2 image-to-video | Public shared GPU Spaces; no token required |
+| Hugging Face Spaces | FLUX image generation + LTX 2.3 image-to-video | Public shared GPU Spaces; no token required |
 | Meta | Instagram Reels publishing | https://developers.facebook.com/ |
 
-Gemini is required for script and scene-prompt generation. FLUX.1 Schnell creates the start image and Wan 2.2 animates it. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
+Gemini is required for script and scene-prompt generation. FLUX.1 Schnell creates the start image and LTX 2.3 animates it. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
 
 ### 4. Instagram setup
 
@@ -78,7 +79,7 @@ Gemini is required for script and scene-prompt generation. FLUX.1 Schnell create
 1. Open **Trend Radar**, search a niche or topic.
 2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
 3. In **Video Studio**, click **KI-Bild erstellen & animieren**. FLUX creates the start image through the Vercel backend from the scene prompt; you can edit the image and motion prompts.
-4. The generated image is passed directly to Wan 2.2. Both public Spaces use shared GPU capacity, so queues and daily limits apply.
+4. The generated image is passed directly to LTX 2.3. Both public Spaces use shared GPU capacity, so queues and daily limits apply.
 5. When a usable video URL is returned, review the result.
 6. Instagram publishing is only available when the production has a publicly reachable video URL and the Meta connection is configured.
 
@@ -104,11 +105,11 @@ This app is deployed as a Node.js Next.js app on Vercel. Do not deploy the `app`
 
 ## Video generation status
 
-The Wan 2.2 path creates one short image-to-video clip and does not include automatic voice synthesis. Separately, AI Reel Studio Cloud includes an FFmpeg assembly pipeline and automatic subtitles for authorized YouTube downloads and direct public HTTPS MP4 links. A complete end-to-end publishing pipeline still requires provider availability, configuration and a successful live workflow test.
+The LTX 2.3 path creates one short image-to-video clip and does not include automatic voice synthesis. Separately, AI Reel Studio Cloud includes an FFmpeg assembly pipeline and automatic subtitles for authorized YouTube downloads and direct public HTTPS MP4 links. A complete end-to-end publishing pipeline still requires provider availability, configuration and a successful live workflow test.
 
 The public Hugging Face Space can be rate-limited, queued, sleeping or discontinued. This is an experimental free route, not a production SLA.
 
-Supabase migration: run `supabase/schema.sql` once. Existing databases do not need a new migration for the Wan 2.2 integration; the existing `video_url` and `render_data` columns are reused. The legacy `agnes_video_id` column is left untouched for compatibility but is no longer used.
+Supabase migration: run `supabase/schema.sql` once. Existing databases do not need a new migration for the LTX 2.3 integration; the existing `video_url` and `render_data` columns are reused. The legacy `agnes_video_id` column is left untouched for compatibility but is no longer used.
 
 
 ## AI Reel Studio Cloud (Version 1.3.0)
@@ -158,21 +159,21 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Automatic image and video generation (Version 1.3.6)
+## Automatic image and video generation (Version 1.3.7)
 
-The Video Studio generates a portrait 9:16 start image with FLUX.1 Schnell and animates it with Wan 2.2. Both Hugging Face calls now run from authenticated Vercel API routes:
+The Video Studio generates a portrait 9:16 start image with FLUX.1 Schnell and animates it with LTX 2.3. Both Hugging Face calls now run server-side through Vercel API routes:
 
 1. `/api/ai/image` calls the FLUX Space server-side and returns the generated image to the app.
-2. `/api/ai/video` uploads that image to the Wan Space and submits the `generate_video` job server-side.
+2. `/api/ai/video` uploads that image to the official Lightricks LTX-2.3 Space and submits the `generate_video` job server-side.
 3. `/api/ai/video/[eventId]` proxies the Gradio event stream through Vercel until the video is ready.
 4. The app extracts the resulting video URL and saves it to the production record in Supabase.
 
-The browser no longer imports `@gradio/client` or connects directly to the Wan Space. No Cloudflare Worker, self-hosted server, user image upload, or Hugging Face token is required for the public Spaces. `@gradio/client` remains a server-side dependency for FLUX. Both stages retain up to five attempts with increasing waits.
+The browser no longer imports `@gradio/client` or connects directly to the video Space. No Cloudflare Worker, self-hosted server, or manual image upload is required. The optional `HF_TOKEN` environment variable is used server-side for authenticated Space requests when configured. Both stages retain up to five attempts with increasing waits.
 
-The Wan event-stream route allows up to 300 seconds. On Vercel, this requires Fluid Compute to be enabled; Vercel currently documents a 300-second Hobby limit when Fluid Compute is active. Without it, the function may time out earlier. See [Vercel Function limits](https://vercel.com/docs/functions/limitations).
+The LTX event-stream route allows up to 300 seconds. Vercel documents a 300-second Hobby limit when Fluid Compute is active (enabled by default on current projects). Without Fluid Compute, the function may time out earlier. See [Vercel Function limits](https://vercel.com/docs/functions/limitations).
 
 **Free-tier caveat:** Hugging Face Spaces use shared GPU capacity. Queue times, daily quotas, availability and continued free access are not guaranteed. Vercel function limits also apply. This is a best-effort free setup, not unlimited GPU capacity.
 
-### Wan diagnostics in Version 1.3.6
+### LTX diagnostics in Version 1.3.7
 
-Each Wan run receives a diagnostic ID. The server checks the live Space `/config` endpoint and logs the detected `generate_video` API name and input count, then logs upload, queue, and each server-sent event without logging the image or prompt. If generation fails, copy the diagnostic ID from the app error and search Vercel Runtime Logs for `[WAN_DIAGNOSTIC]` and that ID. This is intended to distinguish an input/schema rejection, queue failure, ZeroGPU error event, and a stream/timeout failure.
+Each LTX run receives a diagnostic ID. The server checks the live Space `/config` endpoint and logs the detected `generate_video` API name and input count, then logs upload, queue, and each server-sent event without logging the image or prompt. If generation fails, copy the diagnostic ID from the app error and search Vercel Runtime Logs for `[LTX_DIAGNOSTIC]` and that ID. This distinguishes an input/schema rejection, queue failure, ZeroGPU error event, and stream/timeout failure.
