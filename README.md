@@ -158,7 +158,7 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Automatic image and video generation (Version 1.3.5)
+## Automatic image and video generation (Version 1.3.6)
 
 The Video Studio generates a portrait 9:16 start image with FLUX.1 Schnell and animates it with Wan 2.2. Both Hugging Face calls now run from authenticated Vercel API routes:
 
@@ -172,3 +172,7 @@ The browser no longer imports `@gradio/client` or connects directly to the Wan S
 The Wan event-stream route allows up to 300 seconds. On Vercel, this requires Fluid Compute to be enabled; Vercel currently documents a 300-second Hobby limit when Fluid Compute is active. Without it, the function may time out earlier. See [Vercel Function limits](https://vercel.com/docs/functions/limitations).
 
 **Free-tier caveat:** Hugging Face Spaces use shared GPU capacity. Queue times, daily quotas, availability and continued free access are not guaranteed. Vercel function limits also apply. This is a best-effort free setup, not unlimited GPU capacity.
+
+### Wan diagnostics in Version 1.3.6
+
+Each Wan run receives a diagnostic ID. The server checks the live Space `/config` endpoint and logs the detected `generate_video` API name and input count, then logs upload, queue, and each server-sent event without logging the image or prompt. If generation fails, copy the diagnostic ID from the app error and search Vercel Runtime Logs for `[WAN_DIAGNOSTIC]` and that ID. This is intended to distinguish an input/schema rejection, queue failure, ZeroGPU error event, and a stream/timeout failure.

@@ -1,5 +1,12 @@
+## 1.3.6
+- Added a live Hugging Face Space `/config` schema check before Wan submission; records the detected API name and input count in Vercel logs.
+- Added a per-request diagnostic ID and structured Vercel logs for image upload, parameter summary, queue response, SSE event names/payloads, upstream HTTP status and stream timing.
+- Added upstream response-body details to non-2xx errors and included the diagnostic ID in UI errors so a failed run can be traced in Vercel logs.
+- Kept the verified Wan parameter order and values, including `frame_multiplier: 16`; no speculative model-parameter changes.
+- Synchronized the visible application version and package.json to 1.3.6.
+
 ## 1.3.5
-- Fixed Wan 2.2 Gradio input validation: frame multiplier now uses the supported default value 16 (the previous value 24 was not one of the Space dropdown choices [16, 32, 64, 128]).
+- Confirmed and retained the Wan Space default frame multiplier of 16; the live Space source defines the allowed choices as 16, 32, 64 and 128.
 - Improved handling of Gradio SSE error events that contain `data: null`, so the UI shows a useful diagnostic instead of `Wan-Fehler: null`.
 - Synchronized the visible application version and package.json to 1.3.5.
 

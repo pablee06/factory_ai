@@ -1,5 +1,5 @@
 'use client';import{useEffect,useRef,useState}from'react';import{Activity,ArrowUpRight,Check,CheckCircle2,ChevronRight,Clapperboard,Clock3,Compass,ExternalLink,Factory,Film,Flame,Instagram,KeyRound,LayoutDashboard,LogOut,Play,RefreshCw,Search,Settings,ShieldCheck,Sparkles,TrendingUp,Video,WandSparkles,X,Scissors,Download}from'lucide-react';
-const APP_VERSION='1.3.5';
+const APP_VERSION='1.3.6';
 type Trend={source:string,title:string,description?:string,channel?:string,url?:string,thumbnail?:string};type Production={id:string,title:string,status:string,script:any,video_url?:string,created_at:string};
 const fields=[['GEMINI_API_KEY','Gemini API Key','Skripte und Storyboards'],['YOUTUBE_API_KEY','YouTube Data API Key','Aktuelle Videos und Themen'],['SERPAPI_KEY','SerpAPI Key','Google Trends'],['META_ACCESS_TOKEN','Meta Access Token','Instagram Publishing'],['META_IG_USER_ID','Instagram User ID','Professional-Konto-ID'],['META_GRAPH_VERSION','Meta Graph API Version','z. B. v22.0']];
 export default function Home(){const[tab,setTab]=useState('overview'),[cutterTrend,setCutterTrend]=useState<Trend|null>(null),[trends,setTrends]=useState<Trend[]>([]),[items,setItems]=useState<Production[]>([]),[loading,setLoading]=useState(false),[query,setQuery]=useState(''),[niche,setNiche]=useState('Technologie & KI'),[duration,setDuration]=useState('45'),[style,setStyle]=useState('Dynamisch, schnelle Schnitte'),[keys,setKeys]=useState<Record<string,boolean>>({}),[values,setValues]=useState<Record<string,string>>({}),[show,setShow]=useState<Record<string,boolean>>({}),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -20,7 +20,7 @@ async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
    throw new Error(`${label} fehlgeschlagen: ${lastError}`);
   }
   async function readWanEvent(response:Response):Promise<string>{
-   if(!response.ok)throw Error(`Wan-Ergebnis konnte nicht abgerufen werden (HTTP ${response.status}).`);
+   if(!response.ok){const detail=(await response.text()).slice(0,1200);throw Error(`Wan-Ergebnis konnte nicht abgerufen werden (HTTP ${response.status}). ${detail||'Keine Antwortdetails.'}`);}
    if(!response.body)throw Error('Wan hat keinen Ergebnisstream zurückgegeben.');
    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
    const extract=(value:any):string=>{
@@ -36,7 +36,7 @@ async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
     const lines=chunk.split(/\r?\n/);let event='message';const data:string[]=[];
     for(const line of lines){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}
     if(!data.length)return null;const raw=data.join('\n');
-    if(event==='error'){let detail=raw.slice(0,1000);if(!detail||detail==='null'||detail==='undefined')detail='Hugging Face hat ein error-Ereignis ohne Fehlerdetails gesendet (data: null). Prüfe den Wan-Space-Status und die übergebenen API-Parameter.';throw Error('Wan-Fehler: '+detail);}
+    if(event==='error'){let detail=raw.slice(0,1000);if(!detail||detail==='null'||detail==='undefined')detail='Hugging Face hat ein error-Ereignis ohne Fehlerdetails gesendet (data: null). Die Vercel-Diagnose-ID steht in der Fehlermeldung.';throw Error('Wan-Fehler: '+detail);}
     if(event==='complete'){let parsed:any;try{parsed=JSON.parse(raw)}catch{throw Error('Wan lieferte eine ungültige Ergebnisantwort: '+raw.slice(0,500));}return extract(parsed);}
     return null;
    };
@@ -61,9 +61,9 @@ async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
    const videoUrl=await retry('Wan-2.2-Videogenerierung',async()=>{
     const started=await fetch('/api/ai/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageBase64:imageResult.imageBase64,contentType:imageResult.contentType||'image/png',prompt:motionPrompt}),cache:'no-store'});
     const job=await started.json();if(!started.ok)throw Error(job.error||`Wan-Job konnte nicht gestartet werden (HTTP ${started.status}).`);
-    if(!job.eventId)throw Error('Vercel hat keine Wan-Job-ID zurückgegeben.');
-    const stream=await fetch(`/api/ai/video/${encodeURIComponent(job.eventId)}`,{cache:'no-store',headers:{'Accept':'text/event-stream'}});
-    return await readWanEvent(stream);
+    if(!job.eventId)throw Error(`Vercel hat keine Wan-Job-ID zurückgegeben. Diagnose: ${job.diagnosticId||'unbekannt'}`);
+    const stream=await fetch(`/api/ai/video/${encodeURIComponent(job.eventId)}?diagnosticId=${encodeURIComponent(job.diagnosticId||'')}`,{cache:'no-store',headers:{'Accept':'text/event-stream'}});
+    try{return await readWanEvent(stream);}catch(error:any){throw Error(`${error?.message||String(error)} | Diagnose-ID: ${stream.headers.get('x-wan-diagnostic-id')||job.diagnosticId||'unbekannt'}`);}
    });
    const saved=await fetch(`/api/productions/${p.id}/save-video`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videoUrl,motionPrompt,imagePrompt})});
    const result=await saved.json();if(!saved.ok)throw Error(result.error||'Video konnte nicht gespeichert werden.');
