@@ -1,3 +1,8 @@
+## 1.3.8
+- Fixed LTX video delivery: raw /tmp/gradio output paths are no longer exposed as browser URLs.
+- Added a Vercel-side MP4 proxy with path validation, signed shareable URLs and multiple Gradio file endpoint fallbacks.
+- Added diagnostics for failed file retrieval from the LTX Space.
+
 # Changelog
 
 ## 1.3.7

@@ -177,3 +177,8 @@ The LTX event-stream route allows up to 300 seconds. Vercel documents a 300-seco
 ### LTX diagnostics in Version 1.3.7
 
 Each LTX run receives a diagnostic ID. The server checks the live Space `/config` endpoint and logs the detected `generate_video` API name and input count, then logs upload, queue, and each server-sent event without logging the image or prompt. If generation fails, copy the diagnostic ID from the app error and search Vercel Runtime Logs for `[LTX_DIAGNOSTIC]` and that ID. This distinguishes an input/schema rejection, queue failure, ZeroGPU error event, and stream/timeout failure.
+
+
+### LTX MP4 delivery fix in Version 1.3.8
+
+The LTX Gradio queue can return a raw temporary path such as `/tmp/gradio/...mp4` rather than a public URL. The browser now receives a same-origin Vercel proxy URL instead. The proxy validates the generated path, requests the file server-side with the optional `HF_TOKEN`, and streams the MP4 through a signed, shareable Vercel URL so browser playback and external publishing can access it without exposing the Hugging Face filesystem path. If the Space rejects the file path, Vercel logs `[LTX_DIAGNOSTIC]` with stage `file_proxy_candidate_failed` or `file_proxy_failed`.
