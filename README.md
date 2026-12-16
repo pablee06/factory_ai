@@ -9,7 +9,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
 - Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- Wan 2.2 animates a user-provided still image into a short MP4 clip through a public Hugging Face Space.
+- FLUX.1 Schnell generates a vertical start image from the scene prompt; Wan 2.2 animates it into a short MP4 clip. Both use public Hugging Face Spaces, so no image upload or Cloudflare Worker is required.
 - AI Reel Studio Cloud downloads authorized YouTube videos or direct public HTTPS MP4 links, transcribes them with faster-whisper, selects highlights with Gemini (or a local fallback), and renders up to eight vertical MP4 Reels with burned-in subtitles through FFmpeg.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
@@ -58,10 +58,10 @@ Generate the encryption key with `openssl rand -hex 32` on any trusted terminal,
 | Google Gemini | Script and storyboard | https://aistudio.google.com/app/apikey |
 | YouTube Data API v3 | YouTube trend discovery | https://console.cloud.google.com/apis/credentials |
 | SerpAPI | Google Trends related queries | https://serpapi.com/manage-api-key |
-| Hugging Face Space | Wan 2.2 image-to-video | Public shared GPU; no token required for this Space |
+| Hugging Face Spaces | FLUX image generation + Wan 2.2 image-to-video | Public shared GPU Spaces; no token required |
 | Meta | Instagram Reels publishing | https://developers.facebook.com/ |
 
-Gemini is required for script generation. Wan 2.2 is used for the separate image-to-video workflow. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
+Gemini is required for script and scene-prompt generation. FLUX.1 Schnell creates the start image and Wan 2.2 animates it. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
 
 ### 4. Instagram setup
 
@@ -77,9 +77,9 @@ Gemini is required for script generation. Wan 2.2 is used for the separate image
 
 1. Open **Trend Radar**, search a niche or topic.
 2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
-3. In **Video Studio**, click **Bild wählen & animieren**, select a still image and start Wan 2.2.
-4. Click **Status prüfen** until the provider returns a result.
-5. If a usable public video URL is returned, review the result.
+3. In **Video Studio**, click **KI-Bild erstellen & animieren**. FLUX creates the start image from the first Gemini-generated scene prompt; you can edit the image and motion prompts.
+4. The generated image is passed directly to Wan 2.2. Both public Spaces use shared GPU capacity, so queues and daily limits apply.
+5. When a usable video URL is returned, review the result.
 6. Instagram publishing is only available when the production has a publicly reachable video URL and the Meta connection is configured.
 
 ## Security notes
@@ -158,16 +158,13 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Wan 2.2 setup (version 1.3.1)
+## Automatic image and video generation (Version 1.3.2)
 
-The Video Studio connects **directly from the user's browser** to the public Hugging Face Gradio Space `cbensimon/wan2-2-fp8da-aoti-preview2` using `@gradio/client`. No Cloudflare Worker, separate proxy, own server, or Hugging Face token is required for this public Space.
+The Video Studio no longer asks the user to upload a start image. It uses two public Hugging Face Spaces directly from the browser:
 
-1. Keep the existing `HF_TOKEN` environment variable if you already created it; this public Space does not require it and the app does not expose it to the browser.
-2. Install dependencies with `npm install` (this installs `@gradio/client`).
-3. Push the updated project to GitHub and let Vercel deploy it.
-4. In Video Studio, choose **Bild wählen & animieren**, upload a still image and submit a motion prompt.
+1. `black-forest-labs/FLUX.1-schnell` creates a portrait 9:16 start image from the scene description. The Space exposes a Gradio API endpoint and runs on shared ZeroGPU.
+2. `cbensimon/wan2-2-fp8da-aoti-preview2` receives that generated image and creates a short animated clip.
 
-The browser uploads the image to Hugging Face and calls the Space's `/generate_video` endpoint. Temporary errors are retried up to five times with increasing delays. This is retrying the same model, not an automatic model fallback: no second compatible free public Space is configured.
+No Cloudflare Worker, self-hosted server, or HF token is required for these public Spaces. The existing Vercel application remains the app host and stores the resulting video URL in Supabase. Each model stage retries up to five times with increasing waits. There is no verified free fallback model, so after five failed attempts the app displays the last provider error.
 
-**Free-use limitation:** this is a community-operated public ZeroGPU Space. Queue times, daily limits, cold starts, outages, API changes, or discontinuation are outside this project's control. Free access is not guaranteed permanently. The generated clip is short image-to-video (around 3.5 seconds by default), not a complete 30–60 second Reel. The Hugging Face Space may also return temporary file URLs.
-
+**Free-tier caveat:** Hugging Face documents daily ZeroGPU quotas for public Space calls (including a smaller unauthenticated allowance). The quota, queue time, availability, and continued free access can change. This is a best-effort free route, not unlimited or guaranteed free GPU capacity.

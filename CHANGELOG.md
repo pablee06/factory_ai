@@ -1,3 +1,11 @@
+# 1.3.2
+- Video Studio now generates its own 9:16 start image with the public FLUX.1 Schnell Space; no user image upload is required.
+- The generated image is passed automatically to the public Wan 2.2 Space for animation.
+- Added separate editable image and motion prompts, initialized from the Gemini-generated first scene.
+- Added up to five retry attempts with increasing delays for both image and video generation.
+- Removed the Cloudflare Worker directory and updated setup documentation to explain shared GPU quotas and free-tier limits.
+- Synchronized visible app version and package.json to 1.3.2.
+
 # 1.3.1
 
 - Removed the Cloudflare Worker dependency from Wan 2.2 generation.
