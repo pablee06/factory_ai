@@ -158,15 +158,16 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Wan 2.2 setup (version 1.3.0)
+## Wan 2.2 setup (version 1.3.1)
 
-The Video Studio uses a Cloudflare Worker as a streaming proxy to the public Hugging Face Space. The browser uploads a still image (PNG/JPG/WEBP, max. 8 MB), and Wan 2.2 returns a short clip (max. about 4.5 seconds). The public Space used here does not require `HF_TOKEN`; the token can remain in Vercel but is not used by this integration.
+The Video Studio connects **directly from the user's browser** to the public Hugging Face Gradio Space `cbensimon/wan2-2-fp8da-aoti-preview2` using `@gradio/client`. No Cloudflare Worker, separate proxy, own server, or Hugging Face token is required for this public Space.
 
-1. Create a free Cloudflare account and open **Workers & Pages**.
-2. Install Node.js, then in the `wan-worker` folder run `npm install` and `npx wrangler login`.
-3. In `wan-worker/wrangler.toml`, replace the allowed origin with your exact Vercel app URL (for example `https://your-project.vercel.app`).
-4. Run `npx wrangler deploy`. Copy the deployed `workers.dev` URL.
-5. In Vercel → Project → Settings → Environment Variables, add `NEXT_PUBLIC_WAN_WORKER_URL` with that Worker URL (no trailing slash).
-6. Redeploy the Next.js app. Open a production, choose **Bild wählen & animieren**, upload a still image and submit a motion prompt.
+1. Keep the existing `HF_TOKEN` environment variable if you already created it; this public Space does not require it and the app does not expose it to the browser.
+2. Install dependencies with `npm install` (this installs `@gradio/client`).
+3. Push the updated project to GitHub and let Vercel deploy it.
+4. In Video Studio, choose **Bild wählen & animieren**, upload a still image and submit a motion prompt.
 
-The Worker forwards the public Space's Gradio SSE stream instead of waiting for generation inside a Vercel Function. This avoids using Vercel as a long-running video worker. The public Space may still be slow or unavailable.
+The browser uploads the image to Hugging Face and calls the Space's `/generate_video` endpoint. Temporary errors are retried up to five times with increasing delays. This is retrying the same model, not an automatic model fallback: no second compatible free public Space is configured.
+
+**Free-use limitation:** this is a community-operated public ZeroGPU Space. Queue times, daily limits, cold starts, outages, API changes, or discontinuation are outside this project's control. Free access is not guaranteed permanently. The generated clip is short image-to-video (around 3.5 seconds by default), not a complete 30–60 second Reel. The Hugging Face Space may also return temporary file URLs.
+

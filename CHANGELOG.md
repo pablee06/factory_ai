@@ -1,3 +1,12 @@
+# 1.3.1
+
+- Removed the Cloudflare Worker dependency from Wan 2.2 generation.
+- Browser connects directly to the public Hugging Face Gradio Space through `@gradio/client`.
+- Added up to five generation attempts with increasing delays for transient failures.
+- Kept the public Space tokenless; HF_TOKEN is not sent to the browser and is not required by this Space.
+- Updated the visible application version and package.json to 1.3.1.
+- Documented that retries do not provide model fallback and that public ZeroGPU availability is not guaranteed.
+
 # 1.2.0
 
 - Optionales `YOUTUBE_COOKIES`-GitHub-Secret für YouTube-Downloads ergänzt.
