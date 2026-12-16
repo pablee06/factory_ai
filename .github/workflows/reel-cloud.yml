@@ -1,0 +1,67 @@
+
+name: AI Reel Studio Cloud
+run-name: AI Reel Studio ${{ inputs.job_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Unique job ID
+        required: true
+        type: string
+      video_url:
+        description: YouTube URL
+        required: true
+        type: string
+      clip_seconds:
+        description: Reel duration
+        required: true
+        type: choice
+        options:
+          - '30'
+          - '45'
+          - '60'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  make-reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VIDEO_URL: ${{ inputs.video_url }}
+      CLIP_SECONDS: ${{ inputs.clip_seconds }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install video dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libass9 fonts-liberation
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-cloud.txt
+
+      - name: Process video
+        run: python scripts/cloud_reel_worker.py
+
+      - name: Upload finished Reels
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ inputs.job_id }}
+          path: reels-result.zip
+          if-no-files-found: error
+          retention-days: 1
