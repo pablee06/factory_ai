@@ -158,7 +158,7 @@ Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlink
 YouTube kann Downloads von GitHub-Cloud-IP-Adressen mit einer Bot-Prüfung blockieren. Optional unterstützt der Worker dafür das GitHub-Actions-Secret `YOUTUBE_COOKIES` (Netscape-Cookies-Text). Der Cookie-Inhalt wird nur während des Jobs temporär in eine Datei geschrieben, nicht ausgegeben und nach dem Download gelöscht. Cookies sind sensible Anmeldedaten: niemals in den Quellcode, in normale Workflow-Inputs oder in Chat-Nachrichten kopieren. Ein Cookie-Secret garantiert keinen Erfolg, da YouTube auch Cloud-IP-Adressen unabhängig von Cookies blockieren kann. Ein direkter öffentlicher HTTPS-MP4-Link bleibt die zuverlässigere Alternative.
 
 
-## Automatic image and video generation (Version 1.3.4)
+## Automatic image and video generation (Version 1.3.5)
 
 The Video Studio generates a portrait 9:16 start image with FLUX.1 Schnell and animates it with Wan 2.2. Both Hugging Face calls now run from authenticated Vercel API routes:
 

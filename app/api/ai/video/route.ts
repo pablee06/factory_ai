@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     };
     const data = [
       imageData, null, prompt, 6, NEGATIVE, 3.5, 1, 1, 42, true, 6,
-      'UniPCMultistep', 3, 24, false, true,
+      'UniPCMultistep', 3, 16, false, true,
     ];
     const queued = await fetch(`${SPACE_URL}/gradio_api/call/generate_video`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

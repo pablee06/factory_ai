@@ -1,3 +1,8 @@
+## 1.3.5
+- Fixed Wan 2.2 Gradio input validation: frame multiplier now uses the supported default value 16 (the previous value 24 was not one of the Space dropdown choices [16, 32, 64, 128]).
+- Improved handling of Gradio SSE error events that contain `data: null`, so the UI shows a useful diagnostic instead of `Wan-Fehler: null`.
+- Synchronized the visible application version and package.json to 1.3.5.
+
 ## 1.3.4
 - Moved Wan 2.2 image upload and job submission from the browser into authenticated Vercel API routes.
 - Added a server-side Gradio event-stream proxy; the browser now communicates only with the app's own API for both FLUX and Wan generation.

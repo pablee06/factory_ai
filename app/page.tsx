@@ -1,5 +1,5 @@
 'use client';import{useEffect,useRef,useState}from'react';import{Activity,ArrowUpRight,Check,CheckCircle2,ChevronRight,Clapperboard,Clock3,Compass,ExternalLink,Factory,Film,Flame,Instagram,KeyRound,LayoutDashboard,LogOut,Play,RefreshCw,Search,Settings,ShieldCheck,Sparkles,TrendingUp,Video,WandSparkles,X,Scissors,Download}from'lucide-react';
-const APP_VERSION='1.3.4';
+const APP_VERSION='1.3.5';
 type Trend={source:string,title:string,description?:string,channel?:string,url?:string,thumbnail?:string};type Production={id:string,title:string,status:string,script:any,video_url?:string,created_at:string};
 const fields=[['GEMINI_API_KEY','Gemini API Key','Skripte und Storyboards'],['YOUTUBE_API_KEY','YouTube Data API Key','Aktuelle Videos und Themen'],['SERPAPI_KEY','SerpAPI Key','Google Trends'],['META_ACCESS_TOKEN','Meta Access Token','Instagram Publishing'],['META_IG_USER_ID','Instagram User ID','Professional-Konto-ID'],['META_GRAPH_VERSION','Meta Graph API Version','z. B. v22.0']];
 export default function Home(){const[tab,setTab]=useState('overview'),[cutterTrend,setCutterTrend]=useState<Trend|null>(null),[trends,setTrends]=useState<Trend[]>([]),[items,setItems]=useState<Production[]>([]),[loading,setLoading]=useState(false),[query,setQuery]=useState(''),[niche,setNiche]=useState('Technologie & KI'),[duration,setDuration]=useState('45'),[style,setStyle]=useState('Dynamisch, schnelle Schnitte'),[keys,setKeys]=useState<Record<string,boolean>>({}),[values,setValues]=useState<Record<string,string>>({}),[show,setShow]=useState<Record<string,boolean>>({}),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -36,7 +36,7 @@ async function startWan(p:Production,imagePrompt:string,motionPrompt:string){
     const lines=chunk.split(/\r?\n/);let event='message';const data:string[]=[];
     for(const line of lines){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}
     if(!data.length)return null;const raw=data.join('\n');
-    if(event==='error')throw Error('Wan-Fehler: '+raw.slice(0,1000));
+    if(event==='error'){let detail=raw.slice(0,1000);if(!detail||detail==='null'||detail==='undefined')detail='Hugging Face hat ein error-Ereignis ohne Fehlerdetails gesendet (data: null). Prüfe den Wan-Space-Status und die übergebenen API-Parameter.';throw Error('Wan-Fehler: '+detail);}
     if(event==='complete'){let parsed:any;try{parsed=JSON.parse(raw)}catch{throw Error('Wan lieferte eine ungültige Ergebnisantwort: '+raw.slice(0,500));}return extract(parsed);}
     return null;
    };
