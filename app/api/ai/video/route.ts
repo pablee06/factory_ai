@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { requireAuth } from '@/lib/server';
+import { Client, handle_file } from '@gradio/client';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -59,63 +60,52 @@ export async function POST(request: Request) {
       throw new Error(`Unerwartetes LTX-API-Schema. Erwartet wurden 8 Eingaben für generate_video, gefunden: ${inputCount ?? 'kein Endpunkt'}.`);
     }
 
-    const form = new FormData();
-    const imageBuffer = imageBytes.buffer.slice(imageBytes.byteOffset, imageBytes.byteOffset + imageBytes.byteLength) as ArrayBuffer;
-    const extension = contentType.split('/')[1] === 'jpeg' ? 'jpg' : contentType.split('/')[1];
-    form.append('files', new Blob([imageBuffer], { type: contentType }), `flux-startbild.${extension}`);
-    const uploadStarted = Date.now();
-    const upload = await fetch(`${SPACE_URL}/gradio_api/upload`, {
-      method: 'POST', headers: hfHeaders(), body: form, cache: 'no-store', signal: AbortSignal.timeout(45000),
-    });
-    if (!upload.ok) {
-      const detail = short(await upload.text(), 1000);
-      console.error('[LTX_DIAGNOSTIC]', JSON.stringify({ diagnosticId, stage: 'upload_failed', status: upload.status, detail }));
-      throw new Error(`LTX-Bildübergabe fehlgeschlagen (HTTP ${upload.status}). ${detail}`);
-    }
-    const uploadedPaths = await upload.json() as string[];
-    if (!Array.isArray(uploadedPaths) || !uploadedPaths[0]) {
-      throw new Error(`LTX hat nach dem Bild-Upload keinen Dateipfad geliefert: ${short(uploadedPaths)}`);
-    }
-
-    const imagePath = uploadedPaths[0];
-    const imageData = {
-      path: imagePath,
-      url: `${SPACE_URL}/gradio_api/file=${imagePath}`,
-      orig_name: `flux-startbild.${extension}`,
-      size: imageBytes.length,
-      mime_type: contentType,
-      meta: { _type: 'gradio.FileData' },
-    };
-    // Lightricks/LTX-2-3 app.py registers generate_video with these 8 inputs:
-    // image, prompt, duration, enhance_prompt, seed, randomize_seed, height, width.
-    // Low-res portrait output and a short clip are intentional for ZeroGPU reliability.
-    const data = [imageData, prompt, 2, false, 42, true, 768, 512];
+    // Use the official Gradio JS client instead of manually splitting queue
+    // submission and event-stream polling across separate Vercel requests.
+    // The client maintains Gradio's session_hash and queue protocol itself.
+    const token = process.env.HF_TOKEN?.trim();
+    const clientStarted = Date.now();
+    const app = await Client.connect(SPACE_URL, token ? { token } : {});
+    const imageBlob = new Blob([imageBytes], { type: contentType });
+    const imageFile = handle_file(imageBlob);
     console.info('[LTX_DIAGNOSTIC]', JSON.stringify({
-      diagnosticId, stage: 'queue_request', uploadMs: Date.now() - uploadStarted,
-      imageBytes: imageBytes.length, contentType, imagePath: short(imagePath, 240),
-      parameterSummary: { inputCount: data.length, durationSeconds: 2, enhancePrompt: false, randomizeSeed: true, height: 768, width: 512, aspectRatio: '9:16', resolution: 'low' },
-      authenticated: Boolean(process.env.HF_TOKEN), schemaDiagnostic,
+      diagnosticId, stage: 'client_connected', connectMs: Date.now() - clientStarted,
+      authenticated: Boolean(token), apiName: '/generate_video', inputCount: 8,
     }));
 
-    const queueStarted = Date.now();
-    const queued = await fetch(`${SPACE_URL}/gradio_api/call/generate_video`, {
-      method: 'POST', headers: hfHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ data }), cache: 'no-store', signal: AbortSignal.timeout(45000),
-    });
-    const queueText = await queued.text();
-    if (!queued.ok) {
-      console.error('[LTX_DIAGNOSTIC]', JSON.stringify({ diagnosticId, stage: 'queue_failed', status: queued.status, durationMs: Date.now() - queueStarted, body: queueText.slice(0, 1600) }));
-      throw new Error(`LTX konnte den Auftrag nicht annehmen (HTTP ${queued.status}). ${queueText.slice(0, 1100)}`);
+    const generationStarted = Date.now();
+    const result: any = await app.predict('/generate_video', [
+      imageFile, prompt, 2, false, 42, true, 768, 512,
+    ]);
+    console.info('[LTX_DIAGNOSTIC]', JSON.stringify({
+      diagnosticId, stage: 'generation_complete', generationMs: Date.now() - generationStarted,
+      resultSummary: short(result?.data, 1800),
+    }));
+
+    const first = Array.isArray(result?.data) ? result.data[0] : result?.data;
+    const candidate = first?.video || first;
+    let resultPath = typeof candidate === 'string'
+      ? candidate
+      : String(candidate?.path || candidate?.url || '');
+    if (!resultPath) {
+      throw new Error(`LTX hat die Generierung beendet, aber keinen Videopfad zurückgegeben: ${short(result, 1200)}`);
     }
-    let result: any;
-    try { result = JSON.parse(queueText); }
-    catch { throw new Error(`LTX lieferte eine ungültige Queue-Antwort (HTTP ${queued.status}): ${queueText.slice(0, 1000)}`); }
-    if (!result?.event_id) {
-      console.error('[LTX_DIAGNOSTIC]', JSON.stringify({ diagnosticId, stage: 'queue_no_event_id', status: queued.status, body: queueText.slice(0, 1600) }));
-      throw new Error(`LTX hat keine Job-ID zurückgegeben: ${queueText.slice(0, 1000)}`);
+    if (/^https?:\/\//i.test(resultPath)) {
+      const remote = new URL(resultPath);
+      if (remote.hostname.endsWith('hf.space') && remote.pathname.includes('/gradio_api/file=')) {
+        resultPath = decodeURIComponent(remote.pathname.split('/gradio_api/file=')[1] || '');
+      }
     }
-    console.info('[LTX_DIAGNOSTIC]', JSON.stringify({ diagnosticId, stage: 'queued', eventId: result.event_id, queueMs: Date.now() - queueStarted, rank: result.rank ?? null, queueSize: result.queue_size ?? null }));
-    return NextResponse.json({ ok: true, eventId: result.event_id, diagnosticId, queue: { rank: result.rank ?? null, queueSize: result.queue_size ?? null } });
+    if (resultPath.startsWith('/gradio_api/file=')) resultPath = resultPath.slice('/gradio_api/file='.length);
+    if (!resultPath.startsWith('/') && !/^https?:\/\//i.test(resultPath)) resultPath = `/${resultPath}`;
+    if (!/^\/tmp\/gradio\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+\.mp4$/.test(resultPath)) {
+      if (/^https?:\/\//i.test(resultPath)) {
+        return NextResponse.json({ ok: true, videoUrl: resultPath, diagnosticId });
+      }
+      throw new Error(`LTX lieferte einen unerwarteten Videopfad: ${short(resultPath, 500)}`);
+    }
+
+    return NextResponse.json({ ok: true, path: resultPath, diagnosticId });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unbekannter Fehler beim Starten von LTX-2.3.';
     console.error('[LTX_DIAGNOSTIC]', JSON.stringify({ diagnosticId, stage: 'start_failed', message }));

@@ -1,3 +1,11 @@
+# Changelog
+
+## 1.3.9
+- LTX 2.3 wird jetzt über den offiziellen `@gradio/client` angesprochen.
+- Bild-Upload, Queue-Session und Ergebnisabruf laufen in einem zusammenhängenden Backend-Aufruf statt über getrennte Vercel-Aufrufe.
+- Das reduziert die Fehlerquelle der verlorenen Gradio-Queue-Session, die in den Logs als `404: Not Found` im SSE-Stream sichtbar war.
+- Bestehender sicherer MP4-Proxy und die fünf Wiederholungsversuche bleiben erhalten.
+
 ## 1.3.8
 - Fixed LTX video delivery: raw /tmp/gradio output paths are no longer exposed as browser URLs.
 - Added a Vercel-side MP4 proxy with path validation, signed shareable URLs and multiple Gradio file endpoint fallbacks.

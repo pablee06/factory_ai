@@ -1,5 +1,5 @@
 'use client';import{useEffect,useRef,useState}from'react';import{Activity,ArrowUpRight,Check,CheckCircle2,ChevronRight,Clapperboard,Clock3,Compass,ExternalLink,Factory,Film,Flame,Instagram,KeyRound,LayoutDashboard,LogOut,Play,RefreshCw,Search,Settings,ShieldCheck,Sparkles,TrendingUp,Video,WandSparkles,X,Scissors,Download}from'lucide-react';
-const APP_VERSION='1.3.8';
+const APP_VERSION='1.3.9';
 type Trend={source:string,title:string,description?:string,channel?:string,url?:string,thumbnail?:string};type Production={id:string,title:string,status:string,script:any,video_url?:string,created_at:string};
 const fields=[['GEMINI_API_KEY','Gemini API Key','Skripte und Storyboards'],['YOUTUBE_API_KEY','YouTube Data API Key','Aktuelle Videos und Themen'],['SERPAPI_KEY','SerpAPI Key','Google Trends'],['META_ACCESS_TOKEN','Meta Access Token','Instagram Publishing'],['META_IG_USER_ID','Instagram User ID','Professional-Konto-ID'],['META_GRAPH_VERSION','Meta Graph API Version','z. B. v22.0']];
 export default function Home(){const[tab,setTab]=useState('overview'),[cutterTrend,setCutterTrend]=useState<Trend|null>(null),[trends,setTrends]=useState<Trend[]>([]),[items,setItems]=useState<Production[]>([]),[loading,setLoading]=useState(false),[query,setQuery]=useState(''),[niche,setNiche]=useState('Technologie & KI'),[duration,setDuration]=useState('45'),[style,setStyle]=useState('Dynamisch, schnelle Schnitte'),[keys,setKeys]=useState<Record<string,boolean>>({}),[values,setValues]=useState<Record<string,string>>({}),[show,setShow]=useState<Record<string,boolean>>({}),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -19,44 +19,6 @@ async function startLtx(p:Production,imagePrompt:string,motionPrompt:string){
    }
    throw new Error(`${label} fehlgeschlagen: ${lastError}`);
   }
-  async function readLtxEvent(response:Response):Promise<string>{
-   if(!response.ok){const detail=(await response.text()).slice(0,1200);throw Error(`LTX-Ergebnis konnte nicht abgerufen werden (HTTP ${response.status}). ${detail||'Keine Antwortdetails.'}`);}
-   if(!response.body)throw Error('LTX hat keinen Ergebnisstream zurückgegeben.');
-   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
-   const extract=(value:any):string=>{
-    const first=Array.isArray(value)?value[0]:value;const candidate=first?.video||first;
-    const raw=typeof candidate==='string'?candidate:(candidate?.url||candidate?.path||'');
-    if(!raw)throw Error('LTX 2.3 hat kein Video zurückgegeben. Antwort: '+JSON.stringify(value).slice(0,500));
-    if(/^https?:\/\//i.test(String(raw))) {
-     const remote=new URL(String(raw));
-     if(remote.hostname.endsWith('hf.space') && remote.pathname.includes('/gradio_api/file=')) {
-      return decodeURIComponent(remote.pathname.split('/gradio_api/file=')[1]||'');
-     }
-     return String(raw);
-    }
-    let path=String(raw);
-    if(path.startsWith('/gradio_api/file='))path=path.slice('/gradio_api/file='.length);
-    else if(path.startsWith('gradio_api/file='))path=path.slice('gradio_api/file='.length);
-    if(!path.startsWith('/'))path=`/${path}`;
-    return path;
-   };
-   const processEvent=(chunk:string):string|null=>{
-    const lines=chunk.split(/\r?\n/);let event='message';const data:string[]=[];
-    for(const line of lines){if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data.push(line.slice(5).trim());}
-    if(!data.length)return null;const raw=data.join('\n');
-    if(event==='error'){let detail=raw.slice(0,1000);if(!detail||detail==='null'||detail==='undefined')detail='Hugging Face hat ein error-Ereignis ohne Fehlerdetails gesendet (data: null). Die Vercel-Diagnose-ID steht in der Fehlermeldung.';throw Error('LTX-Fehler: '+detail);}
-    if(event==='complete'){let parsed:any;try{parsed=JSON.parse(raw)}catch{throw Error('LTX lieferte eine ungültige Ergebnisantwort: '+raw.slice(0,500));}return extract(parsed);}
-    return null;
-   };
-   while(true){
-    const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});
-    let match:RegExpMatchArray|null;
-    while((match=buffer.match(/\r?\n\r?\n/))){const index=match.index??-1;if(index<0)break;const chunk=buffer.slice(0,index);buffer=buffer.slice(index+match[0].length);const result=processEvent(chunk);if(result)return result;}
-    if(done)break;
-   }
-   if(buffer.trim()){const result=processEvent(buffer);if(result)return result;}
-   throw Error('LTX-Ergebnisstream wurde beendet, bevor ein fertiges Video eintraf.');
-  }
   try{
    const cleanImagePrompt=`${imagePrompt}. Vertical 9:16 cinematic composition for a social media video, professional photography, detailed subject, coherent scene, realistic lighting, no text, no subtitles, no watermark.`;
    setNotice('Schritt 1/2: FLUX erstellt automatisch das Startbild über Vercels Backend …');
@@ -68,16 +30,12 @@ async function startLtx(p:Production,imagePrompt:string,motionPrompt:string){
    setNotice('Schritt 2/2: FLUX-Bild fertig. LTX 2.3 erstellt jetzt das Video über Vercels Backend …');
    const videoUrl=await retry('LTX-2.3-Videogenerierung',async()=>{
     const started=await fetch('/api/ai/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imageBase64:imageResult.imageBase64,contentType:imageResult.contentType||'image/png',prompt:motionPrompt}),cache:'no-store'});
-    const job=await started.json();if(!started.ok)throw Error(job.error||`LTX-Job konnte nicht gestartet werden (HTTP ${started.status}).`);
-    if(!job.eventId)throw Error(`Vercel hat keine LTX-Job-ID zurückgegeben. Diagnose: ${job.diagnosticId||'unbekannt'}`);
-    const stream=await fetch(`/api/ai/video/${encodeURIComponent(job.eventId)}?diagnosticId=${encodeURIComponent(job.diagnosticId||'')}`,{cache:'no-store',headers:{'Accept':'text/event-stream'}});
-    try{const resultPath=await readLtxEvent(stream);
-     if(/^\/tmp\/gradio\//.test(resultPath)){
-      const linkResponse=await fetch(`/api/ai/video/${encodeURIComponent(job.eventId)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:resultPath})});
-      const link=await linkResponse.json();if(!linkResponse.ok||!link.videoUrl)throw Error(link.error||'Sicherer Video-Link konnte nicht erstellt werden.');
-      return String(link.videoUrl);
-     }
-     return resultPath;}catch(error:any){throw Error(`${error?.message||String(error)} | Diagnose-ID: ${stream.headers.get('x-ltx-diagnostic-id')||job.diagnosticId||'unbekannt'}`);}
+    const job=await started.json();if(!started.ok)throw Error(job.error||`LTX-Videogenerierung fehlgeschlagen (HTTP ${started.status}).`);
+    if(job.videoUrl)return String(job.videoUrl);
+    if(!job.path)throw Error(`LTX hat keinen Videopfad zurückgegeben. Diagnose: ${job.diagnosticId||'unbekannt'}`);
+    const linkResponse=await fetch(`/api/ai/video/${encodeURIComponent(job.diagnosticId||'ltx-video')}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:job.path})});
+    const link=await linkResponse.json();if(!linkResponse.ok||!link.videoUrl)throw Error(`${link.error||'Sicherer Video-Link konnte nicht erstellt werden.'} | Diagnose-ID: ${job.diagnosticId||'unbekannt'}`);
+    return String(link.videoUrl);
    });
    const saved=await fetch(`/api/productions/${p.id}/save-video`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({videoUrl,motionPrompt,imagePrompt})});
    const result=await saved.json();if(!saved.ok)throw Error(result.error||'Video konnte nicht gespeichert werden.');
