@@ -8,7 +8,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - API settings page. Provider keys are encrypted with AES-256-GCM before being stored in Supabase; only connection status is returned to the browser.
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
-- Gemini 2.5 Flash generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
+- Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
 - Agnes AI starts an asynchronous video generation job. The current implementation creates one clip.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
@@ -114,8 +114,43 @@ alter table public.productions add column if not exists agnes_video_id text;
 ```
 
 
-## Kostenloses AI Reel Studio (Version 1.1.7)
+## AI Reel Studio Cloud (Version 1.1.8)
 
-Für automatischen Video-Download, lokale Transkription, KI-Highlight-Auswahl und MP4-Reels liegt der Ordner `reel-worker` im Projekt. Auf einem Windows-PC Python 3.11 installieren, `reel-worker/START-REEL-WORKER.bat` starten und das Fenster geöffnet lassen. Danach im Trend Radar bei einem YouTube-Trend „Video in Reels schneiden“ öffnen und „Verbindung prüfen“ anklicken. Details stehen in `reel-worker/README-WINDOWS.txt`.
+Das AI Reel Studio verarbeitet YouTube-Videos über GitHub Actions. Es ist **kein lokaler Worker**, kein Python auf deinem PC und kein dauerhaft geöffneter Rechner erforderlich. GitHub startet für jeden Auftrag einen temporären Cloud-Rechner. Dieser lädt das Video herunter, erstellt mit Whisper ein Transkript, wählt passende Stellen mit Gemini (wenn `GEMINI_API_KEY` als GitHub Actions Secret gesetzt ist; andernfalls greift eine kostenlose Ersatzlogik), rendert MP4-Clips im Hochformat und brennt Untertitel ein.
 
-Die Videoverarbeitung läuft lokal und kostenlos mit yt-dlp, faster-whisper und FFmpeg. Die KI-Auswahl verwendet den hinterlegten Gemini-Key im kostenlosen Kontingent; wenn Gemini nicht erreichbar ist, wird eine lokale Ersatzlogik verwendet. Der PC muss während der Verarbeitung eingeschaltet bleiben. Downloads funktionieren nicht bei jedem YouTube-Video. Nur Inhalte bearbeiten, für die die nötigen Rechte vorliegen.
+### GitHub einrichten
+
+1. Lade die Dateien aus dieser Version in dein bestehendes Repository hoch und committe sie.
+2. Prüfe, dass `.github/workflows/reel-cloud.yml` im Repository liegt.
+3. Öffne **Settings → Secrets and variables → Actions → New repository secret** und lege `GEMINI_API_KEY` mit deinem Gemini-Key an.
+4. Erstelle unter GitHub **Settings → Developer settings → Personal access tokens → Fine-grained tokens** ein Token für genau dieses Repository. Gib **Actions: Read and write** sowie **Contents: Read-only**. Speichere das Token sicher.
+5. Hinterlege in Vercel unter **Project → Settings → Environment Variables**:
+
+| Variable | Wert |
+|---|---|
+| `GITHUB_ACTIONS_TOKEN` | Das Fine-grained GitHub-Token |
+| `GITHUB_REPOSITORY_OWNER` | Dein GitHub-Benutzername oder die Organisation |
+| `GITHUB_REPOSITORY_NAME` | Repository-Name, z. B. `factory_ai` |
+| `GITHUB_REPOSITORY_BRANCH` | Branch mit dem Workflow, normalerweise `main` |
+| `GITHUB_REEL_WORKFLOW` | `reel-cloud.yml` |
+
+6. Speichere die Variablen und löse in Vercel ein neues Deployment aus.
+7. Öffne in GitHub **Actions** und kontrolliere, ob der Workflow **AI Reel Studio Cloud** angezeigt wird. Beim ersten Test kannst du ihn über **Run workflow** starten; dafür die drei Eingaben `job_id`, `video_url` und `clip_seconds` verwenden. Im normalen Betrieb startet die Website den Workflow automatisch.
+
+### Ablauf
+
+1. Im Trend Radar bei einem YouTube-Trend **Video in Reels schneiden** öffnen.
+2. YouTube-Link und Ziellänge wählen.
+3. **Video analysieren & Reels erstellen** anklicken.
+4. Die Website fragt den GitHub-Jobstatus ab.
+5. Nach Abschluss das ZIP mit MP4-Reels, eingebrannten Untertiteln und `manifest.json` herunterladen.
+
+### Kosten und Grenzen
+
+- Die Verarbeitung verwendet GitHub-hosted Ubuntu Runner. Bei öffentlichen Repositories sind Standard-Runner in der Regel kostenlos; bei privaten Repositories gelten die Freikontingente und Abrechnungsregeln deines GitHub-Plans. Prüfe vor dem Betrieb die aktuellen GitHub Actions Limits.
+- Gemini-Aufrufe nutzen das in GitHub Actions hinterlegte Secret `GEMINI_API_KEY` und unterliegen dem Gemini-Free-Kontingent. Ohne Secret greift die regelbasierte Ersatzlogik.
+- Whisper `tiny` läuft auf der GitHub-VM. Verarbeitung dauert je nach Videolänge mehrere Minuten.
+- GitHub speichert das Ergebnis-Artifact einen Tag. Lade es zeitnah herunter.
+- Maximal zwei Stunden Videolänge und 2 GB Quelldatei; maximal acht Reels pro Auftrag.
+- Der Download kann von YouTube blockiert werden. Nur Videos verarbeiten, für die du die erforderlichen Nutzungsrechte besitzt.
+- Die Cloud-Verarbeitung wurde als Code integriert, aber ein echter GitHub-Workflow-Lauf benötigt deine GitHub-/Vercel-Zugangsdaten und muss nach dem Einrichten getestet werden.

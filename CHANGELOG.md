@@ -43,3 +43,12 @@
 - Users can select an authorized local video file and split it into 30, 45, or 60-second vertical 9:16 WebM clips.
 - Processing stays in the browser; clips can be downloaded individually.
 - YouTube API links are not downloaded automatically because the Data API does not provide video files.
+
+## 1.1.8 - Cloud Reel Studio
+
+- Replaced the browser-to-localhost Reel Worker connection with a GitHub Actions cloud workflow.
+- Added authenticated server routes to dispatch cloud jobs, check their status, and stream result archives.
+- Added a cloud processing script using yt-dlp, faster-whisper, Gemini 3.5 Flash Lite (optional GitHub secret), and FFmpeg.
+- Reels are delivered as an MP4 ZIP artifact with subtitles and a JSON manifest; GitHub artifact retention is one day.
+- Updated the visible application version and package.json to 1.1.8.
+- Local Windows worker is no longer required for the Reel Studio.

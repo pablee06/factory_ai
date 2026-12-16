@@ -1,0 +1,4 @@
+requests==2.32.3
+yt-dlp>=2025.3.31
+faster-whisper>=1.1.1
+imageio-ffmpeg>=0.6.0
