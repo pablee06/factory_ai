@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GitHub Actions worker for AI Trend Factory. Processes videos the user is authorized to edit."""
-import json, os, re, shutil, subprocess, sys, zipfile
+import ipaddress, json, os, re, shutil, socket, subprocess, sys, zipfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import requests
 import yt_dlp
 from faster_whisper import WhisperModel
@@ -20,14 +20,89 @@ def run(cmd):
     return p.stdout
 
 
-def validate_url(url):
+def is_youtube_url(url):
     parsed = urlparse(url)
-    host = (parsed.hostname or '').lower()
-    if parsed.scheme != 'https' or not (host == 'youtu.be' or host == 'youtube.com' or host.endswith('.youtube.com')):
-        raise ValueError('Bitte einen gültigen HTTPS-YouTube-Link verwenden.')
+    host = (parsed.hostname or '').lower().rstrip('.')
+    return host == 'youtu.be' or host == 'youtube.com' or host.endswith('.youtube.com')
 
 
-def select_clips(transcript, duration, clip_seconds, api_key):
+def validate_public_https_url(url):
+    parsed = urlparse(url)
+    host = (parsed.hostname or '').lower().rstrip('.')
+    if parsed.scheme != 'https' or not host or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise ValueError('Videoquellen müssen öffentliche HTTPS-Links ohne Zugangsdaten und ohne Sonderport sein.')
+    if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal')):
+        raise ValueError('Lokale Adressen sind als Videoquelle nicht erlaubt.')
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+        except OSError as exc:
+            raise ValueError(f'Die Videoquelle konnte nicht aufgelöst werden: {exc}')
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError('Die Videoquelle muss auf eine öffentlich erreichbare IP-Adresse zeigen.')
+    return parsed
+
+
+def download_direct_mp4(url, target):
+    current_url = url
+    session = requests.Session()
+    session.trust_env = False
+    temp_path = target.with_suffix(target.suffix + '.download')
+    try:
+        for redirect_count in range(6):
+            validate_public_https_url(current_url)
+            response = session.get(
+                current_url, stream=True, allow_redirects=False,
+                headers={'User-Agent': 'AI-Trend-Factory/1.1.9'}, timeout=(20, 60),
+            )
+            if response.status_code in (301, 302, 303, 307, 308):
+                location = response.headers.get('Location')
+                response.close()
+                if not location or redirect_count == 5:
+                    raise RuntimeError('Die MP4-Quelle leitet zu oft oder ohne gültiges Ziel weiter.')
+                current_url = urljoin(current_url, location)
+                continue
+            response.raise_for_status()
+            content_length = response.headers.get('Content-Length')
+            if content_length and int(content_length) > 2 * 1024 * 1024 * 1024:
+                response.close()
+                raise RuntimeError('Die MP4-Datei ist größer als das erlaubte Limit von 2 GB.')
+            written = 0
+            with temp_path.open('wb') as output:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    if not chunk:
+                        continue
+                    if written == 0 and (len(chunk) < 16 or b'ftyp' not in chunk[:64]):
+                        raise RuntimeError('Der angegebene Link liefert keine gültige MP4-Datei. Verwende einen direkten MP4-Downloadlink, keine Vorschau- oder Webseiten-Adresse.')
+                    written += len(chunk)
+                    if written > 2 * 1024 * 1024 * 1024:
+                        raise RuntimeError('Die MP4-Datei überschreitet das erlaubte Limit von 2 GB.')
+                    output.write(chunk)
+            response.close()
+            if written < 16:
+                raise RuntimeError('Die MP4-Datei ist leer oder unvollständig.')
+            temp_path.replace(target)
+            return {'title': Path(urlparse(current_url).path).name or 'Direktvideo', 'duration': None}
+        raise RuntimeError('Die MP4-Quelle konnte nach mehreren Weiterleitungen nicht geladen werden.')
+    finally:
+        session.close()
+        if temp_path.exists():
+            temp_path.unlink()
+
+
+def probe_video(video):
+    raw = run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration:format_tags=title', '-of', 'json', str(video)])
+    try:
+        data = json.loads(raw)
+        fmt = data.get('format', {})
+        return float(fmt.get('duration') or 0), (fmt.get('tags') or {}).get('title')
+    except (ValueError, TypeError):
+        return 0, None
+
+
+def select_clips(transcript, duration, clip_seconds, api_key, segments):
     prompt = (
         'Du bist ein professioneller Short-Form-Video-Editor. Wähle aus dem Transkript bis zu 8 eigenständige, '
         'spannende Reels. Jeder Clip braucht einen starken Einstieg und muss inhaltlich verständlich sein. '
@@ -58,7 +133,7 @@ def select_clips(transcript, duration, clip_seconds, api_key):
             print(f'Gemini-Auswahl nicht verfügbar, Ersatzlogik wird verwendet: {exc}')
 
     rows = []
-    for seg in transcript_segments:
+    for seg in segments:
         text = seg['text']
         score = min(98, 45 + min(25, len(text.split()) * 1.2) + sum(5 for word in ['unglaublich','geheim','fehler','problem','lösung','wichtig','warum','beste','überrasch','tatsächlich','geld','kostenlos'] if word in text.lower()))
         rows.append((score, seg))
@@ -104,27 +179,36 @@ def write_srt(segments, start, end, path):
 def main():
     url = os.environ.get('VIDEO_URL', '').strip()
     clip_seconds = int(os.environ.get('CLIP_SECONDS', '30'))
-    validate_url(url)
+    if not url:
+        raise ValueError('Es wurde keine Videoquelle übergeben.')
     if clip_seconds not in (30, 45, 60):
         raise ValueError('Clip-Länge muss 30, 45 oder 60 Sekunden betragen.')
 
     source_dir = WORK / 'source'; source_dir.mkdir(parents=True, exist_ok=True)
-    print('Lade das Video in der GitHub-Cloud herunter …')
-    opts = {
-        'outtmpl': str(source_dir / 'source.%(ext)s'),
-        'format': 'bv*[height<=1080]+ba/b[height<=1080]',
-        'merge_output_format': 'mp4', 'ffmpeg_location': FFMPEG,
-        'noplaylist': True, 'quiet': True, 'no_warnings': True,
-        'max_filesize': 2 * 1024 * 1024 * 1024, 'socket_timeout': 30,
-        'retries': 2, 'fragment_retries': 2,
-    }
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-    videos = [p for p in source_dir.iterdir() if p.is_file() and p.name.startswith('source.') and p.suffix.lower() not in ('.json', '.part')]
-    if not videos:
-        raise RuntimeError('Download abgeschlossen, aber keine Videodatei gefunden.')
-    video = videos[0]
-    duration = float(info.get('duration') or 0)
+    print('Lade die Videoquelle in der GitHub-Cloud herunter …')
+    if is_youtube_url(url):
+        validate_public_https_url(url)
+        opts = {
+            'outtmpl': str(source_dir / 'source.%(ext)s'),
+            'format': 'bv*[height<=1080]+ba/b[height<=1080]',
+            'merge_output_format': 'mp4', 'ffmpeg_location': FFMPEG,
+            'noplaylist': True, 'quiet': True, 'no_warnings': True,
+            'max_filesize': 2 * 1024 * 1024 * 1024, 'socket_timeout': 30,
+            'retries': 2, 'fragment_retries': 2,
+        }
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+        videos = [p for p in source_dir.iterdir() if p.is_file() and p.name.startswith('source.') and p.suffix.lower() not in ('.json', '.part', '.download')]
+        if not videos:
+            raise RuntimeError('Download abgeschlossen, aber keine Videodatei gefunden.')
+        video = videos[0]
+        duration = float(info.get('duration') or 0)
+        source_title = info.get('title') or 'YouTube-Video'
+    else:
+        video = source_dir / 'source.mp4'
+        info = download_direct_mp4(url, video)
+        duration, probed_title = probe_video(video)
+        source_title = probed_title or info.get('title') or 'Direktes MP4-Video'
     if duration <= 0 or duration > 7200:
         raise RuntimeError('Video ist länger als zwei Stunden oder die Länge konnte nicht erkannt werden.')
 
@@ -133,7 +217,6 @@ def main():
     run([FFMPEG, '-y', '-i', str(video), '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', str(audio)])
     model = WhisperModel('tiny', device='cpu', compute_type='int8')
     segments_iter, language = model.transcribe(str(audio), language=None, word_timestamps=True, vad_filter=True, beam_size=3)
-    global transcript_segments
     transcript_segments = []
     for seg in segments_iter:
         transcript_segments.append({'start': float(seg.start), 'end': float(seg.end), 'text': seg.text.strip(), 'words': seg.words or []})
@@ -142,13 +225,13 @@ def main():
     transcript = '\n'.join(f"[{s['start']:.1f}-{s['end']:.1f}] {s['text']}" for s in transcript_segments)
 
     print('KI sucht die stärksten Videostellen …')
-    clips, selection_model = select_clips(transcript, duration, clip_seconds, os.environ.get('GEMINI_API_KEY', ''))
+    clips, selection_model = select_clips(transcript, duration, clip_seconds, os.environ.get('GEMINI_API_KEY', ''), transcript_segments)
     clips = [c for c in clips if 0 <= float(c.get('start', -1)) < float(c.get('end', 0)) <= duration and float(c.get('end', 0)) - float(c.get('start', 0)) <= clip_seconds + 2]
     if not clips:
         raise RuntimeError('Es wurden keine geeigneten Clips gefunden.')
 
     output_dir = Path('reels-output'); output_dir.mkdir(exist_ok=True)
-    manifest = {'source_title': info.get('title', 'YouTube-Video'), 'duration': duration, 'language': getattr(language, 'language', 'unknown'), 'selection_model': selection_model, 'clips': []}
+    manifest = {'source_title': source_title, 'duration': duration, 'language': getattr(language, 'language', 'unknown'), 'selection_model': selection_model, 'clips': []}
     print(f'Erstelle {len(clips)} MP4-Reels mit Untertiteln …')
     for index, clip in enumerate(clips[:8], 1):
         start, end = float(clip['start']), float(clip['end'])

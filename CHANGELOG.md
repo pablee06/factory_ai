@@ -1,3 +1,12 @@
+# 1.1.9
+- AI Reel Studio akzeptiert neben YouTube-Links auch direkte HTTPS-MP4-Downloadlinks.
+- Direkte MP4-Dateien werden in der GitHub-Cloud geladen, geprüft (MP4-Signatur, öffentliche HTTPS-Quelle, Weiterleitungen, Größenlimit) und mit derselben Whisper-/Gemini-/FFmpeg-Pipeline verarbeitet.
+- Oberfläche und Fehlermeldungen erklären beide unterstützten Videoquellen.
+- GitHub-Workflow-Erkennung unterstützt jetzt sowohl den Workflow-Dateinamen als auch eine numerische Workflow-ID in `GITHUB_REEL_WORKFLOW`.
+- Actions-Berechtigung des Workflows auf `write` gesetzt, damit Ergebnis-Artefakte hochgeladen werden können.
+- Fallback-Auswahl verwendet Transkriptsegmente als Parameter statt einer globalen Variable.
+- Sichtbare App-Version und `package.json` auf 1.1.9 synchronisiert.
+
 # 1.1.7
 - AI Reel Studio mit kostenlosem lokalem Windows-Worker.
 - Automatischer Video-Download per yt-dlp (soweit verfügbar und zulässig).

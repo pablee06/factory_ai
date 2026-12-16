@@ -27,7 +27,10 @@ export async function findReelRun(jobId: string, runId?: string | null) {
     const response = await fetch(`${API}/repos/${cfg.owner}/${cfg.repo}/actions/runs/${runId}`, { headers: githubHeaders(cfg.token), cache: 'no-store' });
     const run = await response.json();
     if (!response.ok) throw new Error(run.message || `GitHub-Abfrage fehlgeschlagen (${response.status}).`);
-    if (run.event !== 'workflow_dispatch' || !String(run.path || '').endsWith(`/${cfg.workflow}`)) throw new Error('Der GitHub-Lauf gehört nicht zum AI Reel Studio.');
+    const workflowMatches = /^\d+$/.test(cfg.workflow)
+      ? Number(run.workflow_id) === Number(cfg.workflow)
+      : String(run.path || '').endsWith(`/${cfg.workflow}`) || String(run.path || '') === cfg.workflow;
+    if (run.event !== 'workflow_dispatch' || !workflowMatches) throw new Error('Der GitHub-Lauf gehört nicht zum AI Reel Studio. Prüfe GITHUB_REEL_WORKFLOW (Dateiname oder Workflow-ID).');
     return { cfg, run };
   }
   const url = `${API}/repos/${cfg.owner}/${cfg.repo}/actions/workflows/${encodeURIComponent(cfg.workflow)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(cfg.branch)}&per_page=100`;

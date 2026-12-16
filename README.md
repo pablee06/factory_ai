@@ -10,6 +10,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - Google Trends related rising queries through SerpAPI.
 - Gemini generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
 - Agnes AI starts an asynchronous video generation job. The current implementation creates one clip.
+- AI Reel Studio Cloud downloads authorized YouTube videos or direct public HTTPS MP4 links, transcribes them with faster-whisper, selects highlights with Gemini (or a local fallback), and renders up to eight vertical MP4 Reels with burned-in subtitles through FFmpeg.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
 
@@ -18,7 +19,7 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - Agnes AI video generation is subject to the provider's current quotas and pricing. This is not a guaranteed free or unlimited video generator.
 - The current Agnes AI integration submits one video-generation request and checks its status asynchronously. It does not yet provide a complete multi-scene editing pipeline.
 - Gemini writes voiceover text, but automatic voice synthesis is not connected in this release. The generated clip sequence and on-screen scene text are rendered; add a TTS provider in a later release for narrated audio.
-- A complete FFmpeg-based assembly and permanent video hosting pipeline is not included in this release. Instagram publishing requires a publicly reachable HTTPS video URL.
+- The Agnes AI storyboard/video-generation path is separate from AI Reel Studio Cloud: it does not yet provide a complete multi-scene FFmpeg assembly or automatic voice synthesis. AI Reel Studio Cloud does provide FFmpeg-based Reel rendering, but its output is delivered as a temporary GitHub artifact rather than permanent video hosting. Instagram publishing still requires a publicly reachable HTTPS video URL.
 - Instagram publishing requires a Professional account, Meta app setup, the correct publishing permissions, a valid access token and a reachable public HTTPS video URL. Meta may require app review for public use.
 - YouTube/Google Trends results depend on the provider API's coverage and quotas. No trend score is fabricated when the provider does not supply one.
 - The app is designed as a single-admin private workspace, not a multi-user SaaS product.
@@ -60,7 +61,7 @@ Generate the encryption key with `openssl rand -hex 32` on any trusted terminal,
 | Agnes AI | AI video generation | Create an API key in your Agnes AI account |
 | Meta | Instagram Reels publishing | https://developers.facebook.com/ |
 
-Gemini is required for script generation. Agnes AI is required to start video generation. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. A complete final-video editing pipeline is not included in this release.
+Gemini is required for script generation. Agnes AI is required for the separate AI-generated video-clip workflow. YouTube and SerpAPI provide trend sources. Meta keys are only needed for Instagram publishing. AI Reel Studio Cloud uses the optional GitHub Actions `GEMINI_API_KEY` secret for highlight selection; without it, a free rule-based fallback is used.
 
 ### 4. Instagram setup
 
@@ -103,7 +104,7 @@ This app is deployed as a Node.js Next.js app on Vercel. Do not deploy the `app`
 
 ## Video generation status
 
-This source currently uses Agnes AI for one asynchronous video-generation job. It does not contain a BigModel fallback, an FFmpeg assembly pipeline, automatic voice synthesis, or automatic subtitles. Those features must be implemented and tested before the application can be described as a complete automated Reel factory.
+The Agnes AI generation path currently creates one asynchronous video-generation job and does not include a BigModel fallback or automatic voice synthesis. Separately, AI Reel Studio Cloud includes an FFmpeg assembly pipeline and automatic subtitles for authorized YouTube downloads and direct public HTTPS MP4 links. A complete end-to-end publishing pipeline still requires provider availability, configuration and a successful live workflow test.
 
 The Agnes AI quota and pricing can change. Check the provider's current terms before starting generation jobs.
 
@@ -114,9 +115,9 @@ alter table public.productions add column if not exists agnes_video_id text;
 ```
 
 
-## AI Reel Studio Cloud (Version 1.1.8)
+## AI Reel Studio Cloud (Version 1.1.9)
 
-Das AI Reel Studio verarbeitet YouTube-Videos über GitHub Actions. Es ist **kein lokaler Worker**, kein Python auf deinem PC und kein dauerhaft geöffneter Rechner erforderlich. GitHub startet für jeden Auftrag einen temporären Cloud-Rechner. Dieser lädt das Video herunter, erstellt mit Whisper ein Transkript, wählt passende Stellen mit Gemini (wenn `GEMINI_API_KEY` als GitHub Actions Secret gesetzt ist; andernfalls greift eine kostenlose Ersatzlogik), rendert MP4-Clips im Hochformat und brennt Untertitel ein.
+Das AI Reel Studio verarbeitet YouTube-Videos und direkte HTTPS-MP4-Downloadlinks über GitHub Actions. Es ist **kein lokaler Worker**, kein Python auf deinem PC und kein dauerhaft geöffneter Rechner erforderlich. GitHub startet für jeden Auftrag einen temporären Cloud-Rechner. Dieser lädt das Video herunter, erstellt mit Whisper ein Transkript, wählt passende Stellen mit Gemini (wenn `GEMINI_API_KEY` als GitHub Actions Secret gesetzt ist; andernfalls greift eine kostenlose Ersatzlogik), rendert MP4-Clips im Hochformat und brennt Untertitel ein.
 
 ### GitHub einrichten
 
@@ -132,7 +133,7 @@ Das AI Reel Studio verarbeitet YouTube-Videos über GitHub Actions. Es ist **kei
 | `GITHUB_REPOSITORY_OWNER` | Dein GitHub-Benutzername oder die Organisation |
 | `GITHUB_REPOSITORY_NAME` | Repository-Name, z. B. `factory_ai` |
 | `GITHUB_REPOSITORY_BRANCH` | Branch mit dem Workflow, normalerweise `main` |
-| `GITHUB_REEL_WORKFLOW` | `reel-cloud.yml` |
+| `GITHUB_REEL_WORKFLOW` | `reel-cloud.yml` oder die numerische Workflow-ID |
 
 6. Speichere die Variablen und löse in Vercel ein neues Deployment aus.
 7. Öffne in GitHub **Actions** und kontrolliere, ob der Workflow **AI Reel Studio Cloud** angezeigt wird. Beim ersten Test kannst du ihn über **Run workflow** starten; dafür die drei Eingaben `job_id`, `video_url` und `clip_seconds` verwenden. Im normalen Betrieb startet die Website den Workflow automatisch.
@@ -140,7 +141,7 @@ Das AI Reel Studio verarbeitet YouTube-Videos über GitHub Actions. Es ist **kei
 ### Ablauf
 
 1. Im Trend Radar bei einem YouTube-Trend **Video in Reels schneiden** öffnen.
-2. YouTube-Link und Ziellänge wählen.
+2. YouTube-Link oder direkten MP4-Downloadlink und Ziellänge wählen.
 3. **Video analysieren & Reels erstellen** anklicken.
 4. Die Website fragt den GitHub-Jobstatus ab.
 5. Nach Abschluss das ZIP mit MP4-Reels, eingebrannten Untertiteln und `manifest.json` herunterladen.
@@ -152,5 +153,5 @@ Das AI Reel Studio verarbeitet YouTube-Videos über GitHub Actions. Es ist **kei
 - Whisper `tiny` läuft auf der GitHub-VM. Verarbeitung dauert je nach Videolänge mehrere Minuten.
 - GitHub speichert das Ergebnis-Artifact einen Tag. Lade es zeitnah herunter.
 - Maximal zwei Stunden Videolänge und 2 GB Quelldatei; maximal acht Reels pro Auftrag.
-- Der Download kann von YouTube blockiert werden. Nur Videos verarbeiten, für die du die erforderlichen Nutzungsrechte besitzt.
+- Der Download kann von YouTube blockiert werden. Als Alternative kann ein direkter HTTPS-MP4-Downloadlink eines Video-Hosts verwendet werden. Die Adresse muss öffentlich erreichbar sein und eine echte MP4-Datei liefern. Nur Videos verarbeiten, für die du die erforderlichen Nutzungsrechte besitzt.
 - Die Cloud-Verarbeitung wurde als Code integriert, aber ein echter GitHub-Workflow-Lauf benötigt deine GitHub-/Vercel-Zugangsdaten und muss nach dem Einrichten getestet werden.
